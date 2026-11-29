@@ -1,6 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
 const E = require('../site/spiral-engine.js');
 
 const byId = id => E.SPIRALS.find(sp => sp.id === id);
@@ -98,12 +99,18 @@ test('SVG arc sweep flags preserve the transformed arc direction', () => {
 });
 
 test('extreme logarithmic settings fail quickly instead of exhausting the main thread', () => {
-  const start = Date.now();
-  assert.throws(
-    () => geometry('logarithmic', { growth: 5, turns: 20, r0: 50 }, 'ccw', 0, 0.001),
-    E.GeometryLimitError
-  );
-  assert.ok(Date.now() - start < 1000, 'limit should be checked before subdivision');
+  const script = `
+    const assert = require('node:assert/strict');
+    const E = require(${JSON.stringify(require.resolve('../site/spiral-engine.js'))});
+    const sp = E.SPIRALS.find(item => item.id === 'logarithmic');
+    const p = { ...E.defaultsFor(sp), growth: 5, turns: 20, r0: 50 };
+    const start = Date.now();
+    assert.throws(() => sp.gen(p, 0.001), E.GeometryLimitError);
+    assert.ok(Date.now() - start < 1000, 'limit should be checked before subdivision');
+  `;
+  const result = spawnSync(process.execPath, ['-e', script], { timeout: 3000, encoding: 'utf8' });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
 });
 
 test('maximum advertised settings still produce finite geometry', () => {

@@ -4,7 +4,10 @@
   "private": true,
   "description": "A static SVG spiral generator for LightBurn",
   "scripts": {
-    "test": "node --test --test-timeout=10000 tests/engine.test.js"
+    "test": "node --test --test-timeout=30000 tests/engine.test.js tests/browser.test.js"
+  },
+  "devDependencies": {
+    "playwright": "1.65.1"
   },
   "engines": {
     "node": ">=22"
