@@ -1,0 +1,126 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const E = require('../site/spiral-engine.js');
+
+const byId = id => E.SPIRALS.find(sp => sp.id === id);
+const params = (id, changes = {}) => Object.assign(E.defaultsFor(byId(id)), changes);
+const geometry = (id, changes = {}, direction = 'ccw', rotation = 0, tol = 0.01) => {
+  const sp = byId(id);
+  return E.placeGeometry(sp.gen(params(id, changes), tol), { direction, rotation });
+};
+
+function points(g, count = 100) {
+  const out = [g.start];
+  let prev = g.start;
+  for (const s of g.segs) {
+    for (let i = 1; i <= count; i++) {
+      const u = i / count;
+      if (s.t === 'L') {
+        out.push([prev[0] + (s.p[0] - prev[0]) * u, prev[1] + (s.p[1] - prev[1]) * u]);
+      } else if (s.t === 'C') {
+        out.push(E.bez([s.p0, s.c1, s.c2, s.p], u));
+      } else {
+        const a = Math.atan2(s.p0[1] - s.c[1], s.p0[0] - s.c[0]) + s.sweep * u;
+        out.push([s.c[0] + s.r * Math.cos(a), s.c[1] + s.r * Math.sin(a)]);
+      }
+    }
+    prev = s.p;
+  }
+  return out;
+}
+
+test('all nine default spirals produce finite, non-empty geometry', () => {
+  assert.equal(E.SPIRALS.length, 9);
+  for (const sp of E.SPIRALS) {
+    const g = geometry(sp.id);
+    assert.ok(g.segs.length > 0, sp.id);
+    assert.ok(g.bbox.w > 0 && g.bbox.h > 0, sp.id);
+    assert.doesNotMatch(E.pathData(g), /NaN|Infinity/);
+  }
+});
+
+test('counter-clockwise and clockwise settings wind in the requested direction', () => {
+  for (const mode of ['bezier', 'arcs']) {
+    const sp = byId('archimedean');
+    const p = params(sp.id, { mode, turns: 2 });
+    for (const direction of ['ccw', 'cw']) {
+      const g = E.placeGeometry(sp.gen(p, 0.01), { direction, rotation: 0 });
+      let total = 0, previous = null;
+      for (const q of points(g, 50)) {
+        if (Math.hypot(q[0], q[1]) < 1e-8) continue;
+        const angle = Math.atan2(q[1], q[0]);
+        if (previous !== null) {
+          let delta = angle - previous;
+          while (delta > Math.PI) delta -= 2 * Math.PI;
+          while (delta < -Math.PI) delta += 2 * Math.PI;
+          total += delta;
+        }
+        previous = angle;
+      }
+      assert.ok(direction === 'ccw' ? total < 0 : total > 0, `${mode} ${direction}: ${total}`);
+    }
+  }
+});
+
+test('analytic bounds contain the sampled geometry and remain tight after rotation', () => {
+  const cases = [
+    ['archimedean', {}], ['logarithmic', {}], ['fermat', {}], ['hyperbolic', {}],
+    ['lituus', {}], ['involute', {}], ['quarter', {}], ['polygonal', { corner: 3 }], ['clothoid', {}],
+    ['archimedean', { mode: 'arcs', centres: 5 }],
+    ['involute', { mode: 'arcs' }],
+  ];
+  for (const [id, changes] of cases) {
+    const g = geometry(id, changes, 'cw', 37);
+    const sampled = points(g, 500);
+    const xs = sampled.map(q => q[0]), ys = sampled.map(q => q[1]);
+    const b = g.bbox;
+    assert.ok(b.minX <= Math.min(...xs) + 1e-8, `${id}: minX`);
+    assert.ok(b.minY <= Math.min(...ys) + 1e-8, `${id}: minY`);
+    assert.ok(b.maxX >= Math.max(...xs) - 1e-8, `${id}: maxX`);
+    assert.ok(b.maxY >= Math.max(...ys) - 1e-8, `${id}: maxY`);
+    assert.ok(Math.min(...xs) - b.minX < 0.001, `${id}: tight minX`);
+    assert.ok(Math.min(...ys) - b.minY < 0.001, `${id}: tight minY`);
+    assert.ok(b.maxX - Math.max(...xs) < 0.001, `${id}: tight maxX`);
+    assert.ok(b.maxY - Math.max(...ys) < 0.001, `${id}: tight maxY`);
+  }
+});
+
+test('SVG arc sweep flags preserve the transformed arc direction', () => {
+  for (const direction of ['ccw', 'cw']) {
+    const g = geometry('archimedean', { mode: 'arcs', turns: 3 }, direction, 37);
+    for (const s of g.segs.filter(seg => seg.t === 'A')) {
+      assert.equal(s.sw, s.sweep > 0 ? 1 : 0);
+      assert.ok(Math.abs(Math.hypot(s.p0[0] - s.c[0], s.p0[1] - s.c[1]) - s.r) < 1e-8);
+      assert.ok(Math.abs(Math.hypot(s.p[0] - s.c[0], s.p[1] - s.c[1]) - s.r) < 1e-8);
+    }
+  }
+});
+
+test('extreme logarithmic settings fail quickly instead of exhausting the main thread', () => {
+  const start = Date.now();
+  assert.throws(
+    () => geometry('logarithmic', { growth: 5, turns: 20, r0: 50 }, 'ccw', 0, 0.001),
+    E.GeometryLimitError
+  );
+  assert.ok(Date.now() - start < 1000, 'limit should be checked before subdivision');
+});
+
+test('maximum advertised settings still produce finite geometry', () => {
+  const extreme = {
+    archimedean: { turns: 40, spacing: 50, r0: 100 },
+    logarithmic: { growth: 1.05, turns: 20, r0: 50 },
+    fermat: { turns: 30, radius: 300 },
+    hyperbolic: { turns: 30, c: 300, startDeg: 5 },
+    lituus: { turns: 30, c: 300, startDeg: 2 },
+    involute: { turns: 40, spacing: 50 },
+    quarter: { turns: 10, radius: 300 },
+    polygonal: { turns: 40, spacing: 50, sides: 12, corner: 20 },
+    clothoid: { turns: 12, scale: 200, ends: 'both' },
+  };
+  for (const sp of E.SPIRALS) {
+    const g = geometry(sp.id, extreme[sp.id], 'ccw', 0, 0.001);
+    assert.ok(g.segs.length <= E.MAX_GEOMETRY_SEGMENTS, sp.id);
+    assert.ok(Number.isFinite(g.bbox.w) && g.bbox.w > 0, sp.id);
+  }
+});

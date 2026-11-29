@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Spiral generator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=STIX+Two+Text:ital@1&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #E6EAE8;
+  --surface: #F7F8F7;
+  --ink: #1C2421;
+  --muted: #56615C;
+  --line: #C6CEC9;
+  --grid: #E1E6E3;
+  --grid-major: #C9D1CC;
+  --accent: #1F4FD8;
+  --accent-ink: #FFFFFF;
+  --node: #1C2421;
+  --handle: #7A8580;
+  --sans: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --math: "STIX Two Text", "Cambria Math", Cambria, "Times New Roman", serif;
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #131816; --surface: #1B211F; --ink: #E3E8E5; --muted: #9AA59F; --line: #323B37;
+    --grid: #222A27; --grid-major: #303A36; --accent: #89A6FF; --accent-ink: #0E1320;
+    --node: #E3E8E5; --handle: #8D9893;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #131816; --surface: #1B211F; --ink: #E3E8E5; --muted: #9AA59F; --line: #323B37;
+  --grid: #222A27; --grid-major: #303A36; --accent: #89A6FF; --accent-ink: #0E1320;
+  --node: #E3E8E5; --handle: #8D9893;
+}
+*, *::before, *::after { box-sizing: inherit; }
+html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font-family: var(--sans); font-size: 15px; line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.wrap { max-width: 1440px; margin: 0 auto; padding: 32px clamp(16px, 3vw, 40px) 64px; }
+
+header.top { display: grid; gap: 6px; margin-bottom: 28px; }
+h1 {
+  margin: 0; font-size: clamp(34px, 5vw, 56px); line-height: 1;
+  font-weight: 800; font-stretch: 62%; letter-spacing: -0.01em;
+}
+.lede { margin: 0; color: var(--muted); max-width: 62ch; }
+
+.bar {
+  display: flex; flex-wrap: wrap; align-items: end; gap: 18px 28px;
+  padding: 18px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+}
+.bar .ctl { min-width: 150px; }
+.bar .ctl.range { min-width: 200px; }
+.bar .spacer { flex: 1; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 16px 0 24px; align-items: center; }
+.chip {
+  display: inline-flex; align-items: center; gap: 8px;
+  font: inherit; font-size: 14px; color: var(--muted); background: transparent;
+  border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px 5px 9px; cursor: pointer;
+}
+.chip .sw { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--c); background: transparent; }
+.chip[aria-pressed="true"] { color: var(--ink); background: var(--surface); border-color: var(--ink); }
+.chip[aria-pressed="true"] .sw { background: var(--c); }
+.chips .textbtn { margin-left: 4px; }
+
+button.textbtn {
+  font: inherit; font-size: 14px; background: none; border: 0; padding: 4px 6px; cursor: pointer;
+  color: var(--accent); text-decoration: underline; text-underline-offset: 3px;
+}
+button.primary, button.secondary {
+  font: inherit; font-size: 14px; font-weight: 600; border-radius: 6px; padding: 8px 14px; cursor: pointer;
+}
+button.primary { background: var(--accent); color: var(--accent-ink); border: 1px solid var(--accent); }
+button.secondary { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+button:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 20px; }
+.card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+  display: flex; flex-direction: column; min-width: 0;
+}
+.card[hidden] { display: none; }
+.card header { display: flex; align-items: start; gap: 10px; padding: 16px 16px 10px; }
+.card h2 { margin: 0; font-size: 20px; line-height: 1.15; font-weight: 700; font-stretch: 75%; display: flex; align-items: center; gap: 8px; }
+.card h2 .sw { width: 10px; height: 10px; border-radius: 50%; background: var(--c); flex: none; }
+.card .formula { margin: 3px 0 0; font-family: var(--math); font-style: italic; font-size: 16px; color: var(--ink); }
+.card .blurb { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.card header .t { flex: 1; min-width: 0; }
+.close {
+  flex: none; width: 32px; height: 32px; border-radius: 6px; border: 1px solid transparent; background: none;
+  color: var(--muted); font-size: 20px; line-height: 1; cursor: pointer;
+}
+.close:hover { border-color: var(--line); color: var(--ink); }
+
+.preview { margin: 0 16px; aspect-ratio: 1; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); overflow: hidden; }
+.preview svg { display: block; width: 100%; height: 100%; }
+.preview .gl { stroke: var(--grid); }
+.preview .glm { stroke: var(--grid-major); }
+.preview .sp { fill: none; stroke: var(--c); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .preview .sp { stroke: color-mix(in srgb, var(--c) 60%, white); } }
+:root[data-theme="dark"] .preview .sp { stroke: color-mix(in srgb, var(--c) 60%, white); }
+.preview .hl { stroke: var(--handle); stroke-width: 0.8; }
+.preview .hd { fill: var(--handle); }
+.preview .nd { fill: var(--surface); stroke: var(--node); stroke-width: 1.2; }
+
+.stats { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 4px 12px; margin: 10px 16px 0; font-size: 13px; }
+.stats div { min-width: 0; }
+.stats dt { color: var(--muted); }
+.stats dd { margin: 0; font-weight: 600; }
+
+.controls { display: grid; gap: 14px; padding: 16px; margin-top: 12px; border-top: 1px solid var(--line); }
+.ctl { display: grid; gap: 4px; }
+.ctl[hidden] { display: none; }
+.ctl label, .ctl .lab { font-size: 13px; color: var(--muted); }
+.ctl .row { display: flex; gap: 10px; align-items: center; }
+.ctl input[type="range"] { flex: 1; min-width: 0; accent-color: var(--accent); }
+.ctl .num { display: flex; align-items: center; gap: 4px; }
+.ctl input[type="number"] {
+  width: 76px; font: inherit; font-size: 14px; padding: 4px 6px; text-align: right;
+  background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 5px;
+}
+.ctl .unit { font-size: 13px; color: var(--muted); min-width: 1.6em; }
+.ctl select {
+  font: inherit; font-size: 14px; padding: 6px 8px; width: 100%;
+  background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 5px;
+}
+.ctl.toggle { grid-auto-flow: column; justify-content: start; align-items: center; gap: 8px; padding-bottom: 6px; }
+.ctl.toggle input { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; }
+.ctl.toggle label { color: var(--ink); font-size: 14px; }
+
+.card footer { display: flex; justify-content: space-between; gap: 8px; padding: 0 16px 16px; margin-top: auto; }
+
+.empty { padding: 56px 20px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 10px; }
+.empty[hidden] { display: none; }
+.geometry-error { margin: 12px 16px 0; color: #B42318; font-size: 13px; }
+.geometry-error[hidden] { display: none; }
+.note { margin-top: 28px; color: var(--muted); font-size: 13px; max-width: 75ch; }
+
+@media (max-width: 560px) {
+  .bar { gap: 14px 18px; }
+  .bar .ctl, .bar .ctl.range { min-width: calc(50% - 9px); }
+  .bar .spacer { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Spiral generator</h1>
+    <p class="lede">Nine spirals built from true Bézier curves and circular arcs, measured in millimetres and ready to import into LightBurn as SVG.</p>
+  </header>
+
+  <section class="bar" id="globalBar" aria-label="Settings for all spirals"></section>
+
+  <nav class="chips" id="chips" aria-label="Choose which spirals to show"></nav>
+
+  <main class="grid" id="cards"></main>
+  <p class="empty" id="empty" hidden>No spirals are showing. Choose one from the list above.</p>
+
+  <p class="note">Exports keep their real size: a 5 mm spacing measures 5 mm in LightBurn. Each spiral uses its own LightBurn layer colour (01 to 09), so when you download them all together, each one lands on a separate layer. Curve accuracy sets how closely the Bézier curves must follow the mathematical spiral; arcs and straight sides are always exact.</p>
+</div>
+
+<script src="spiral-engine.js"></script>
+<script>
+// ===== Page =====
+const LAYERS = ['#0000FF', '#FF0000', '#00E000', '#D0D000', '#FF8000', '#00E0E0', '#FF00FF', '#B4B4B4', '#0000A0'];
+const GLOBAL_PARAMS = [
+  { k: 'direction', label: 'Winds outward', type: 'select', def: 'ccw',
+    options: [['ccw', 'Counter-clockwise'], ['cw', 'Clockwise']] },
+  { k: 'rotation', label: 'Rotation', unit: '°', type: 'range', min: 0, max: 359, step: 1, def: 0 },
+  { k: 'tol', label: 'Curve accuracy', type: 'select', def: '0.01',
+    options: [['0.001', 'Within 0.001 mm'], ['0.005', 'Within 0.005 mm'], ['0.01', 'Within 0.01 mm'], ['0.025', 'Within 0.025 mm'], ['0.05', 'Within 0.05 mm']] },
+  { k: 'nodes', label: 'Show nodes and handles', type: 'toggle', def: false },
+  { k: 'grid', label: 'Show grid', type: 'toggle', def: true },
+];
+
+const state = {
+  visible: new Set(SPIRALS.map(s => s.id)),
+  params: Object.fromEntries(SPIRALS.map(s => [s.id, defaultsFor(s)])),
+  g: Object.fromEntries(GLOBAL_PARAMS.map(p => [p.k, p.def])),
+};
+const geoms = {};
+const cards = {};
+const chips = {};
+let uidN = 0;
+const uid = () => 'c' + (++uidN);
+
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') e.className = v;
+    else if (k === 'text') e.textContent = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v);
+  }
+  for (const k of kids) if (k != null) e.append(k);
+  return e;
+}
+
+function clampVal(def, v) {
+  if (def.type === 'range') {
+    v = Number(v);
+    if (!Number.isFinite(v)) return def.def;
+    v = Math.min(def.max, Math.max(def.min, v));
+    return Math.round(v / def.step) * def.step;
+  }
+  if (def.type === 'select') return def.options.some(o => o[0] === v) ? v : def.def;
+  if (def.type === 'toggle') return !!v;
+  return v;
+}
+
+function decimals(step) { const s = String(step); return s.includes('.') ? s.split('.')[1].length : 0; }
+
+// Builds one control; returns {el, sync()}
+function buildControl(def, obj, onChange) {
+  const id = uid();
+  if (def.type === 'range') {
+    const range = el('input', { type: 'range', min: def.min, max: def.max, step: def.step, 'aria-label': def.label });
+    const num = el('input', { type: 'number', id, min: def.min, max: def.max, step: def.step });
+    const wrap = el('div', { class: 'ctl range' },
+      el('label', { for: id, text: def.label }),
+      el('div', { class: 'row' }, range, el('span', { class: 'num' }, num, el('span', { class: 'unit', text: def.unit || '' }))));
+    const dp = decimals(def.step);
+    const sync = () => { range.value = obj[def.k]; num.value = Number(obj[def.k]).toFixed(dp); };
+    range.addEventListener('input', () => { obj[def.k] = clampVal(def, range.value); num.value = Number(obj[def.k]).toFixed(dp); onChange(); });
+    num.addEventListener('change', () => { obj[def.k] = clampVal(def, num.value); sync(); onChange(); });
+    sync();
+    return { el: wrap, sync, def };
+  }
+  if (def.type === 'select') {
+    const sel = el('select', { id }, ...def.options.map(([v, t]) => el('option', { value: v, text: t })));
+    const wrap = el('div', { class: 'ctl select' }, el('label', { for: id, text: def.label }), sel);
+    const sync = () => { sel.value = obj[def.k]; };
+    sel.addEventListener('change', () => { obj[def.k] = clampVal(def, sel.value); onChange(); });
+    sync();
+    return { el: wrap, sync, def };
+  }
+  const box = el('input', { type: 'checkbox', id });
+  const wrap = el('div', { class: 'ctl toggle' }, box, el('label', { for: id, text: def.label }));
+  const sync = () => { box.checked = !!obj[def.k]; };
+  box.addEventListener('change', () => { obj[def.k] = box.checked; onChange(); });
+  sync();
+  return { el: wrap, sync, def };
+}
+
+// ----- Geometry for a card -----
+function computeGeom(sp) {
+  const raw = sp.gen(state.params[sp.id], Number(state.g.tol));
+  return placeGeometry(raw, state.g);
+}
+
+function niceStep(side) {
+  for (const s of [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000]) if (side / s <= 22) return s;
+  return 2000;
+}
+
+const SVGNS = 'http://www.w3.org/2000/svg';
+function drawPreview(sp, g) {
+  const b = g.bbox, size = Math.max(b.w, b.h) || 1, side = size * 1.12;
+  const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
+  const x0 = cx - side / 2, y0 = cy - side / 2;
+  const parts = [];
+  if (state.g.grid) {
+    const step = niceStep(side), major = step * 5;
+    let minor = '', maj = '';
+    for (let x = Math.ceil(x0 / step) * step; x <= x0 + side; x += step) {
+      const line = `M${fmt(x)},${fmt(y0)}V${fmt(y0 + side)}`;
+      if (Math.abs(x / major - Math.round(x / major)) < 1e-6) maj += line; else minor += line;
+    }
+    for (let y = Math.ceil(y0 / step) * step; y <= y0 + side; y += step) {
+      const line = `M${fmt(x0)},${fmt(y)}H${fmt(x0 + side)}`;
+      if (Math.abs(y / major - Math.round(y / major)) < 1e-6) maj += line; else minor += line;
+    }
+    parts.push(`<path class="gl" d="${minor}" vector-effect="non-scaling-stroke" stroke-width="1"/>`);
+    parts.push(`<path class="glm" d="${maj}" vector-effect="non-scaling-stroke" stroke-width="1"/>`);
+    cards[sp.id].gridStep = step;
+  } else cards[sp.id].gridStep = null;
+  parts.push(`<path class="sp" d="${pathData(g)}" vector-effect="non-scaling-stroke"/>`);
+  if (state.g.nodes) {
+    const r = side * 0.009, hr = side * 0.006;
+    let hl = '', hd = '', nd = '';
+    const dot = (q, rr) => `M${fmt(q[0] - rr)},${fmt(q[1])}a${fmt(rr)},${fmt(rr)} 0 1,0 ${fmt(2 * rr)},0a${fmt(rr)},${fmt(rr)} 0 1,0 ${fmt(-2 * rr)},0`;
+    nd += dot(g.start, r);
+    for (const s of g.segs) {
+      if (s.t === 'C') {
+        hl += `M${fmt(s.p0[0])},${fmt(s.p0[1])}L${fmt(s.c1[0])},${fmt(s.c1[1])}M${fmt(s.p[0])},${fmt(s.p[1])}L${fmt(s.c2[0])},${fmt(s.c2[1])}`;
+        hd += dot(s.c1, hr) + dot(s.c2, hr);
+      }
+      nd += dot(s.p, r);
+    }
+    parts.push(`<path class="hl" d="${hl}" vector-effect="non-scaling-stroke"/>`);
+    parts.push(`<path class="hd" d="${hd}"/>`);
+    parts.push(`<path class="nd" d="${nd}" vector-effect="non-scaling-stroke"/>`);
+  }
+  const svg = cards[sp.id].svg;
+  svg.setAttribute('viewBox', `${fmt(x0)} ${fmt(y0)} ${fmt(side)} ${fmt(side)}`);
+  svg.innerHTML = parts.join('');
+}
+
+function describeSegments(c) {
+  const out = [];
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  if (c.C) out.push(plural(c.C, 'curve', 'curves'));
+  if (c.A) out.push(plural(c.A, 'arc', 'arcs'));
+  if (c.L) out.push(plural(c.L, 'line', 'lines'));
+  return out.join(', ');
+}
+
+function updateStats(sp, g) {
+  const c = cards[sp.id];
+  c.size.textContent = `${g.bbox.w.toFixed(1)} × ${g.bbox.h.toFixed(1)} mm`;
+  c.segs.textContent = describeSegments(g.counts);
+  c.acc.textContent = g.exact ? 'Exact' : `Within ${g.maxErr < 0.001 ? '0.001' : g.maxErr.toFixed(3)} mm`;
+  c.accLabel.textContent = g.exact ? 'Geometry' : 'Accuracy';
+}
+
+function renderCard(sp) {
+  if (!state.visible.has(sp.id)) return;
+  let g;
+  try {
+    g = computeGeom(sp);
+  } catch (error) {
+    if (!(error instanceof GeometryLimitError)) throw error;
+    delete geoms[sp.id];
+    cards[sp.id].svg.replaceChildren();
+    cards[sp.id].error.textContent = error.message;
+    cards[sp.id].error.hidden = false;
+    cards[sp.id].size.textContent = '—';
+    cards[sp.id].segs.textContent = '—';
+    cards[sp.id].acc.textContent = '—';
+    return;
+  }
+  cards[sp.id].error.hidden = true;
+  geoms[sp.id] = g;
+  drawPreview(sp, g);
+  updateStats(sp, g);
+}
+
+function renderAll() { for (const sp of SPIRALS) renderCard(sp); }
+
+// Batch rapid slider input into one redraw per frame.
+const pending = new Set();
+let frame = 0;
+function schedule(id) {
+  pending.add(id);
+  if (!frame) frame = requestAnimationFrame(() => {
+    frame = 0;
+    const all = pending.has('*');
+    for (const sp of SPIRALS) if (all || pending.has(sp.id)) renderCard(sp);
+    pending.clear();
+    saveHash();
+  });
+}
+
+// ----- Visibility -----
+function applyVisibility() {
+  for (const sp of SPIRALS) {
+    const on = state.visible.has(sp.id);
+    cards[sp.id].root.hidden = !on;
+    chips[sp.id].setAttribute('aria-pressed', String(on));
+  }
+  document.getElementById('empty').hidden = state.visible.size > 0;
+  document.getElementById('dlAll').disabled = state.visible.size === 0;
+}
+function setVisible(id, on) {
+  if (on) state.visible.add(id); else state.visible.delete(id);
+  applyVisibility();
+  if (on) renderCard(SPIRALS.find(s => s.id === id));
+  saveHash();
+}
+
+// ----- SVG export -----
+function svgFile(items, W, H, comment) {
+  const lines = [
+    '<?xml version="1.0" encoding="UTF-8" standalone="no"?>',
+    `<!-- ${comment} -->`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${fmt(W)}mm" height="${fmt(H)}mm" viewBox="0 0 ${fmt(W)} ${fmt(H)}">`,
+  ];
+  for (const it of items) {
+    lines.push(`  <path id="${it.id}" d="${pathData(it.g, it.ox, it.oy)}" fill="none" stroke="${it.color}" stroke-width="0.05"/>`);
+  }
+  lines.push('</svg>', '');
+  return lines.join('\n');
+}
+
+function describeParams(sp) {
+  const p = state.params[sp.id];
+  return sp.name + ': ' + sp.params.filter(d => !d.show || d.show(p))
+    .map(d => `${d.label.toLowerCase()} ${d.type === 'select' ? d.options.find(o => o[0] === p[d.k])[1] : p[d.k] + (d.unit ? ' ' + d.unit : '')}`).join(', ');
+}
+
+function download(name, text) {
+  const blob = new Blob([text], { type: 'image/svg+xml' });
+  const a = el('a', { href: URL.createObjectURL(blob), download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+function exportOne(sp) {
+  let g;
+  try {
+    g = computeGeom(sp);
+  } catch (error) {
+    if (!(error instanceof GeometryLimitError)) throw error;
+    cards[sp.id].error.textContent = error.message;
+    cards[sp.id].error.hidden = false;
+    return;
+  }
+  geoms[sp.id] = g;
+  const i = SPIRALS.indexOf(sp);
+  const pad = 0.001;
+  const svg = svgFile([{ id: sp.id, g, ox: pad - g.bbox.minX, oy: pad - g.bbox.minY, color: LAYERS[i] }],
+    g.bbox.w + 2 * pad, g.bbox.h + 2 * pad, describeParams(sp));
+  download(`spiral-${sp.id}.svg`, svg);
+}
+
+function exportAll() {
+  const list = SPIRALS.filter(s => state.visible.has(s.id));
+  if (!list.length) return;
+  const gap = 10, cols = Math.ceil(Math.sqrt(list.length));
+  const items = [];
+  let x = 0, y = 0, rowH = 0, W = 0;
+  let failedSp = null;
+  const pad = 0.001;
+  try {
+    list.forEach((sp, n) => {
+      failedSp = sp;
+      const g = computeGeom(sp);
+      geoms[sp.id] = g;
+      failedSp = null;
+      if (n > 0 && n % cols === 0) { x = 0; y += rowH + gap; rowH = 0; }
+      items.push({ id: sp.id, g, ox: x + pad - g.bbox.minX, oy: y + pad - g.bbox.minY, color: LAYERS[SPIRALS.indexOf(sp)] });
+      x += g.bbox.w + gap;
+      W = Math.max(W, x - gap);
+      rowH = Math.max(rowH, g.bbox.h);
+    });
+  } catch (error) {
+    if (!(error instanceof GeometryLimitError)) throw error;
+    if (failedSp) {
+      cards[failedSp.id].error.textContent = error.message;
+      cards[failedSp.id].error.hidden = false;
+    }
+    return;
+  }
+  download('spirals.svg', svgFile(items, W + 2 * pad, y + rowH + 2 * pad, list.map(describeParams).join(' | ')));
+}
+
+// ----- Shareable state in the address bar -----
+function saveHash() {
+  const p = {};
+  for (const sp of SPIRALS) {
+    const d = {};
+    for (const def of sp.params) if (state.params[sp.id][def.k] !== def.def) d[def.k] = state.params[sp.id][def.k];
+    if (Object.keys(d).length) p[sp.id] = d;
+  }
+  const g = {};
+  for (const def of GLOBAL_PARAMS) if (state.g[def.k] !== def.def) g[def.k] = state.g[def.k];
+  const hidden = SPIRALS.filter(s => !state.visible.has(s.id)).map(s => s.id);
+  const data = {};
+  if (Object.keys(p).length) data.p = p;
+  if (Object.keys(g).length) data.g = g;
+  if (hidden.length) data.h = hidden;
+  const hash = Object.keys(data).length ? '#' + btoa(JSON.stringify(data)).replace(/=+$/, '') : '';
+  try { history.replaceState(null, '', location.pathname + location.search + hash); } catch (e) { /* ignore */ }
+}
+
+function loadHash() {
+  if (!location.hash || location.hash.length < 2) return;
+  try {
+    const data = JSON.parse(atob(location.hash.slice(1)));
+    for (const sp of SPIRALS) {
+      const src = data.p && data.p[sp.id];
+      if (src) for (const def of sp.params) if (def.k in src) state.params[sp.id][def.k] = clampVal(def, src[def.k]);
+    }
+    if (data.g) for (const def of GLOBAL_PARAMS) if (def.k in data.g) state.g[def.k] = clampVal(def, data.g[def.k]);
+    if (Array.isArray(data.h)) for (const id of data.h) state.visible.delete(id);
+  } catch (e) { /* an unreadable link just opens the defaults */ }
+}
+
+// ----- Build the page -----
+function buildGlobalBar() {
+  const bar = document.getElementById('globalBar');
+  for (const def of GLOBAL_PARAMS) {
+    const c = buildControl(def, state.g, () => schedule('*'));
+    bar.append(c.el);
+  }
+  bar.append(el('div', { class: 'spacer' }));
+  bar.append(el('button', { class: 'primary', id: 'dlAll', type: 'button', text: 'Download all shown', onclick: exportAll }));
+}
+
+function buildChips() {
+  const nav = document.getElementById('chips');
+  SPIRALS.forEach((sp, i) => {
+    const b = el('button', { class: 'chip', type: 'button', style: `--c:${LAYERS[i]}`, 'aria-pressed': 'true',
+      onclick: () => setVisible(sp.id, !state.visible.has(sp.id)) },
+      el('span', { class: 'sw', 'aria-hidden': 'true' }), sp.name);
+    chips[sp.id] = b;
+    nav.append(b);
+  });
+  nav.append(el('button', { class: 'textbtn', type: 'button', text: 'Show all',
+    onclick: () => { SPIRALS.forEach(s => state.visible.add(s.id)); applyVisibility(); renderAll(); saveHash(); } }));
+  nav.append(el('button', { class: 'textbtn', type: 'button', text: 'Hide all',
+    onclick: () => { state.visible.clear(); applyVisibility(); saveHash(); } }));
+}
+
+function buildCards() {
+  const host = document.getElementById('cards');
+  SPIRALS.forEach((sp, i) => {
+    const svg = document.createElementNS(SVGNS, 'svg');
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', `${sp.name} spiral preview`);
+    const size = el('dd'), segs = el('dd'), acc = el('dd'), accLabel = el('dt', { text: 'Accuracy' });
+    const error = el('p', { class: 'geometry-error', role: 'alert', hidden: '' });
+    const controls = el('div', { class: 'controls' });
+    const ctrls = [];
+    const refreshShown = () => { for (const c of ctrls) if (c.def.show) c.el.hidden = !c.def.show(state.params[sp.id]); };
+    for (const def of sp.params) {
+      const c = buildControl(def, state.params[sp.id], () => { refreshShown(); schedule(sp.id); });
+      ctrls.push(c);
+      controls.append(c.el);
+    }
+    refreshShown();
+    const root = el('article', { class: 'card', style: `--c:${LAYERS[i]}`, 'aria-label': sp.name },
+      el('header', {},
+        el('div', { class: 't' },
+          el('h2', {}, el('span', { class: 'sw', 'aria-hidden': 'true' }), sp.name),
+          el('p', { class: 'formula', text: sp.formula }),
+          el('p', { class: 'blurb', text: sp.blurb })),
+        el('button', { class: 'close', type: 'button', 'aria-label': `Hide ${sp.name}`, title: 'Hide this spiral', text: '×',
+          onclick: () => setVisible(sp.id, false) })),
+      el('div', { class: 'preview' }, svg),
+      error,
+      el('dl', { class: 'stats' },
+        el('div', {}, el('dt', { text: 'Size' }), size),
+        el('div', {}, el('dt', { text: 'Made of' }), segs),
+        el('div', {}, accLabel, acc)),
+      controls,
+      el('footer', {},
+        el('button', { class: 'secondary', type: 'button', text: 'Reset',
+          onclick: () => { Object.assign(state.params[sp.id], defaultsFor(sp)); ctrls.forEach(c => c.sync()); refreshShown(); schedule(sp.id); } }),
+        el('button', { class: 'primary', type: 'button', text: 'Download SVG', onclick: () => exportOne(sp) })));
+    cards[sp.id] = { root, svg, size, segs, acc, accLabel, error, ctrls, refreshShown };
+    host.append(root);
+  });
+}
+
+loadHash();
+buildGlobalBar();
+buildChips();
+buildCards();
+applyVisibility();
+renderAll();
+</script>
+</body>
+</html>

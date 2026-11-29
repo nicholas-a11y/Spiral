@@ -1,0 +1,12 @@
+{
+  "name": "spiral-generator",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A static SVG spiral generator for LightBurn",
+  "scripts": {
+    "test": "node --test --test-timeout=10000 tests/engine.test.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
