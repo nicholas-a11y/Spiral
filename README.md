@@ -24,7 +24,7 @@ The tests cover the geometry engine and exercise the static page in Chromium, in
 
 ## Publish with GitHub Pages
 
-The GitHub Actions workflow tests pull requests and pushes to `main`. After a passing push to `main`, it deploys only the contents of `site/` to GitHub Pages. It can also be run manually from the Actions tab; only runs on `main` deploy.
+The GitHub Actions workflow tests pull requests and pushes to `main`. After a passing push to `main`, it builds the site with `node scripts/build-site.js _site` and deploys `_site/` to GitHub Pages. The build minifies the scripts and inlines them into `index.html`, so the published page is a single file. The tests also load the built page. The workflow can also be run manually from the Actions tab; only runs on `main` deploy.
 
 In the repository settings, choose **Settings → Pages → Build and deployment → Source → GitHub Actions**. The expected site URL is:
 

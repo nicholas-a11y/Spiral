@@ -8,17 +8,24 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const { SPIRALS } = require('../site/spiral-engine.js');
 const translations = require('../site/translations.js');
+const { buildPage } = require('../scripts/build-site.js');
 
 const assets = {
   '/Spiral/': ['index.html', 'text/html; charset=utf-8'],
   '/Spiral/spiral-engine.js': ['spiral-engine.js', 'text/javascript; charset=utf-8'],
   '/Spiral/translations.js': ['translations.js', 'text/javascript; charset=utf-8'],
 };
-let server, browser, baseUrl;
+let server, browser, baseUrl, builtPage;
 
 test.before(async () => {
+  builtPage = await buildPage();
   server = createServer(async (req, res) => {
-    const asset = assets[new URL(req.url, 'http://localhost').pathname];
+    const pathname = new URL(req.url, 'http://localhost').pathname;
+    if (pathname === '/built/Spiral/') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(builtPage);
+      return;
+    }
+    const asset = assets[pathname];
     if (!asset) {
       res.writeHead(404).end('Not found');
       return;
@@ -43,14 +50,15 @@ test.after(async () => {
   if (server && server.listening) await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
 });
 
-async function openSite(t, { locale = 'en-US', lang = 'en' } = {}) {
+async function openSite(t, { locale = 'en-US', lang = 'en', built = false } = {}) {
   const context = await browser.newContext({ acceptDownloads: true, locale });
   t.after(() => context.close());
   const page = await context.newPage();
   await page.route('https://fonts.googleapis.com/**', route => route.abort());
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  const response = await page.goto(baseUrl + (lang ? `?lang=${encodeURIComponent(lang)}` : ''), { waitUntil: 'domcontentloaded' });
+  const url = built ? baseUrl.replace('/Spiral/', '/built/Spiral/') : baseUrl;
+  const response = await page.goto(url + (lang ? `?lang=${encodeURIComponent(lang)}` : ''), { waitUntil: 'domcontentloaded' });
   assert.equal(response.status(), 200);
   return { page, errors };
 }
@@ -291,5 +299,19 @@ test('turn limits follow the maximum size and previews stay centred on the spira
   assert.ok(view.b[0] < -25 && view.b[2] > 50 && view.b[2] < 56, `view ${view.b}`);
   const e = 1e-3;
   assert.ok(view.path[0] >= -25 - e && view.path[1] >= -25 - e && view.path[0] + view.path[2] <= 25 + e && view.path[1] + view.path[3] <= 25 + e, `path ${view.path}`);
+  assert.deepEqual(errors, []);
+});
+
+test('the built, minified page works on its own', async t => {
+  assert.ok(!/<script src=/.test(builtPage), 'scripts should be inlined');
+  const { page, errors } = await openSite(t, { built: true, lang: 'de' });
+  assert.equal(await page.locator('html').getAttribute('lang'), 'de');
+  assert.equal(await page.locator('.card .preview path.sp').count(), 6);
+  const card = page.getByRole('article', { name: 'Archimedisch' });
+  const slider = card.getByRole('slider', { name: 'Umdrehungen', exact: true });
+  assert.equal(await slider.getAttribute('max'), '40');
+  const download = page.waitForEvent('download');
+  await card.getByRole('button', { name: 'SVG herunterladen' }).click();
+  assertSvg(await readSvg(page, await download));
   assert.deepEqual(errors, []);
 });
