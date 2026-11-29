@@ -6,10 +6,13 @@ const { readFile } = require('node:fs/promises');
 const { createServer } = require('node:http');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { SPIRALS } = require('../site/spiral-engine.js');
+const translations = require('../site/translations.js');
 
 const assets = {
   '/SpiralToolpath/': ['index.html', 'text/html; charset=utf-8'],
   '/SpiralToolpath/spiral-engine.js': ['spiral-engine.js', 'text/javascript; charset=utf-8'],
+  '/SpiralToolpath/translations.js': ['translations.js', 'text/javascript; charset=utf-8'],
 };
 let server, browser, baseUrl;
 
@@ -40,17 +43,45 @@ test.after(async () => {
   if (server && server.listening) await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
 });
 
-async function openSite(t) {
-  const context = await browser.newContext({ acceptDownloads: true });
+async function openSite(t, { locale = 'en-US', lang = 'en' } = {}) {
+  const context = await browser.newContext({ acceptDownloads: true, locale });
   t.after(() => context.close());
   const page = await context.newPage();
   await page.route('https://fonts.googleapis.com/**', route => route.abort());
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  const response = await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
+  const response = await page.goto(baseUrl + (lang ? `?lang=${encodeURIComponent(lang)}` : ''), { waitUntil: 'domcontentloaded' });
   assert.equal(response.status(), 200);
   return { page, errors };
 }
+
+test('every supported locale has complete interface, spiral, option, and error translations', () => {
+  const expectedLocales = ['en', 'es-ES', 'es-419', 'de', 'fr', 'pt-BR', 'pt-PT', 'it', 'nl'];
+  const uiKeys = [
+    'language', 'settings', 'direction', 'rotation', 'curveAccuracy', 'within', 'showNodes', 'showGrid',
+    'downloadAll', 'chooseSpirals', 'showAll', 'hideAll', 'empty', 'lede', 'note', 'size', 'madeOf',
+    'accuracy', 'geometry', 'exact', 'preview', 'hide', 'hideTitle', 'reset', 'downloadSvg', 'ccw', 'cw',
+  ];
+  const fieldKeys = [
+    'builtFrom', 'turns', 'turnsPerArm', 'spacing', 'startRadius', 'arcCentres', 'growthPerTurn',
+    'outerRadius', 'arms', 'scaleC', 'startAngle', 'growth', 'ratio', 'sides', 'cornerRadius', 'scaleA', 'ends',
+  ];
+  const optionKeys = ['bezier', 'arcs', 'bothArms', 'oneArm', 'golden', 'fibonacci', 'custom', 'oneEnd', 'bothEnds'];
+  assert.deepEqual(Object.keys(translations), expectedLocales);
+  for (const locale of Object.values(translations)) {
+    for (const key of uiKeys) assert.ok(locale.ui[key], `${locale.locale} missing ui.${key}`);
+    for (const key of fieldKeys) assert.ok(locale.fields[key], `${locale.locale} missing fields.${key}`);
+    for (const key of optionKeys) assert.ok(locale.options[key], `${locale.locale} missing options.${key}`);
+    for (const key of ['tooLarge', 'tooComplex', 'accuracy']) assert.ok(locale.errors[key], `${locale.locale} missing errors.${key}`);
+    for (const type of ['curve', 'arc', 'line']) {
+      assert.ok(locale.segments[type].one && locale.segments[type].other, `${locale.locale} missing segment forms for ${type}`);
+    }
+    for (const sp of SPIRALS) {
+      const message = locale.spirals[sp.id];
+      assert.ok(message && message.name && message.formula && message.blurb, `${locale.locale} missing ${sp.id}`);
+    }
+  }
+});
 
 async function readSvg(page, download) {
   const text = await readFile(await download.path(), 'utf8');
@@ -97,6 +128,72 @@ test('site renders previews and restores changed settings from its URL', async t
   assert.ok(await page.getByRole('button', { name: 'Download all shown' }).isDisabled());
   await page.getByRole('navigation').getByRole('button', { name: 'Archimedean', exact: true }).click();
   assert.ok(await card.isVisible());
+  assert.deepEqual(errors, []);
+});
+
+test('detects the browser language and maps Latin American Spanish separately', async t => {
+  const { page } = await openSite(t, { locale: 'fr-FR', lang: null });
+  assert.equal(await page.locator('html').getAttribute('lang'), 'fr');
+  assert.equal(await page.locator('#languageSelect').inputValue(), 'fr');
+  await page.close();
+
+  const { page: spanishPage } = await openSite(t, { locale: 'es-MX', lang: null });
+  assert.equal(await spanishPage.locator('html').getAttribute('lang'), 'es-419');
+  assert.equal(await spanishPage.locator('#languageSelect').inputValue(), 'es-419');
+
+  const { page: genericSpanishPage } = await openSite(t, { locale: 'es', lang: null });
+  assert.equal(await genericSpanishPage.locator('html').getAttribute('lang'), 'es-ES');
+});
+
+test('all supported locales render without missing control labels or options', async t => {
+  const { page } = await openSite(t);
+  for (const localeId of Object.keys(translations)) {
+    await page.locator('#languageSelect').selectOption(localeId);
+    assert.equal(await page.locator('html').getAttribute('lang'), translations[localeId].locale);
+    assert.equal(await page.locator('.card').count(), SPIRALS.length);
+    const labels = await page.locator('#globalBar label, .card label').allTextContents();
+    assert.ok(labels.length > 0 && labels.every(label => label.trim()), `${localeId} has an empty control label`);
+    const optionTexts = await page.locator('select option').allTextContents();
+    assert.ok(optionTexts.every(text => text.trim() && text !== 'undefined'), `${localeId} has a missing option label`);
+  }
+});
+
+test('geometry-limit errors are translated in every supported locale', async t => {
+  const { page } = await openSite(t);
+  for (const [index, [localeId, locale]] of Object.entries(translations).entries()) {
+    await page.locator('#languageSelect').selectOption(localeId);
+    const card = page.getByRole('article', { name: locale.spirals.logarithmic.name });
+    if (index === 0) {
+      for (const [label, value] of [['Turns', '20'], ['Start radius', '50'], ['Growth per turn', '5']]) {
+        const input = card.getByRole('spinbutton', { name: label });
+        await input.fill(value);
+        await input.press('Tab');
+      }
+    }
+    const alert = card.getByRole('alert');
+    await alert.waitFor({ state: 'visible', timeout: 5000 });
+    assert.ok(Object.values(locale.errors).includes(await alert.textContent()), `${localeId} geometry error was not translated`);
+  }
+});
+
+test('manual language choice persists in the URL without losing shared settings', async t => {
+  const { page, errors } = await openSite(t);
+  const card = page.getByRole('article', { name: 'Archimedean' });
+  const turns = card.getByRole('spinbutton', { name: 'Turns', exact: true });
+  await turns.fill('2');
+  await turns.press('Tab');
+  await page.waitForFunction(() => location.hash.length > 1);
+  const sharedHash = await page.evaluate(() => location.hash);
+
+  await page.locator('#languageSelect').selectOption('pt-BR');
+  assert.equal(await page.locator('html').getAttribute('lang'), 'pt-BR');
+  assert.equal(await page.locator('#pageTitle').textContent(), 'Gerador de espirais');
+  assert.equal(await page.locator('#languageSelect').inputValue(), 'pt-BR');
+  await page.waitForFunction(() => new URLSearchParams(location.search).get('lang') === 'pt-BR');
+  assert.equal(await page.evaluate(() => location.hash), sharedHash);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  assert.equal(await page.locator('html').getAttribute('lang'), 'pt-BR');
+  assert.equal(await page.getByRole('article', { name: 'Arquimediana' }).getByRole('spinbutton', { name: 'Voltas', exact: true }).inputValue(), '2.00');
   assert.deepEqual(errors, []);
 });
 

@@ -50,7 +50,14 @@ body {
 }
 .wrap { max-width: 1440px; margin: 0 auto; padding: 32px clamp(16px, 3vw, 40px) 64px; }
 
-header.top { display: grid; gap: 6px; margin-bottom: 28px; }
+header.top { display: flex; justify-content: space-between; align-items: start; gap: 24px; margin-bottom: 28px; }
+.intro { display: grid; gap: 6px; }
+.language-ctl { display: grid; gap: 4px; min-width: 190px; }
+.language-ctl label { font-size: 13px; color: var(--muted); }
+.language-ctl select {
+  font: inherit; font-size: 14px; padding: 6px 8px; width: 100%;
+  background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 5px;
+}
 h1 {
   margin: 0; font-size: clamp(34px, 5vw, 56px); line-height: 1;
   font-weight: 800; font-stretch: 62%; letter-spacing: -0.01em;
@@ -152,6 +159,8 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 .note { margin-top: 28px; color: var(--muted); font-size: 13px; max-width: 75ch; }
 
 @media (max-width: 560px) {
+  header.top { flex-direction: column; gap: 12px; }
+  .language-ctl { width: 100%; }
   .bar { gap: 14px 18px; }
   .bar .ctl, .bar .ctl.range { min-width: calc(50% - 9px); }
   .bar .spacer { display: none; }
@@ -161,8 +170,14 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 <body>
 <div class="wrap">
   <header class="top">
-    <h1>Spiral generator</h1>
-    <p class="lede">Nine spirals built from true Bézier curves and circular arcs, measured in millimetres and ready to download as SVG.</p>
+    <div class="intro">
+      <h1 id="pageTitle">Spiral generator</h1>
+      <p class="lede" id="lede">Nine spirals built from true Bézier curves and circular arcs, measured in millimetres and ready to download as SVG.</p>
+    </div>
+    <div class="language-ctl">
+      <label id="languageLabel" for="languageSelect">Language</label>
+      <select id="languageSelect"></select>
+    </div>
   </header>
 
   <section class="bar" id="globalBar" aria-label="Settings for all spirals"></section>
@@ -172,10 +187,11 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   <main class="grid" id="cards"></main>
   <p class="empty" id="empty" hidden>No spirals are showing. Choose one from the list above.</p>
 
-  <p class="note">SVG exports use millimetres: a 5 mm spacing is represented as 5 mm. When downloaded together, each spiral has a different stroke colour. Curve accuracy sets how closely the Bézier curves must follow the mathematical spiral; arcs and straight sides are always exact.</p>
+  <p class="note" id="note">SVG exports use millimetres: a 5 mm spacing is represented as 5 mm. When downloaded together, each spiral has a different stroke colour. Curve accuracy sets how closely the Bézier curves must follow the mathematical spiral; arcs and straight sides are always exact.</p>
 </div>
 
 <script src="spiral-engine.js"></script>
+<script src="translations.js"></script>
 <script>
 // ===== Page =====
 const LAYERS = ['#0000FF', '#FF0000', '#00E000', '#D0D000', '#FF8000', '#00E0E0', '#FF00FF', '#B4B4B4', '#0000A0'];
@@ -198,7 +214,91 @@ const geoms = {};
 const cards = {};
 const chips = {};
 let uidN = 0;
+const globalFieldKeys = { direction: 'direction', rotation: 'rotation', tol: 'curveAccuracy', nodes: 'showNodes', grid: 'showGrid' };
+const paramFieldKeys = {
+  mode: 'builtFrom', turns: 'turns', spacing: 'spacing', r0: 'startRadius', centres: 'arcCentres', growth: 'growth',
+  radius: 'outerRadius', arms: 'arms', c: 'scaleC', startDeg: 'startAngle', ratio: 'ratio',
+  sides: 'sides', corner: 'cornerRadius', scale: 'scaleA', ends: 'ends',
+};
+let activeLocaleId;
+let activeLocale;
 const uid = () => 'c' + (++uidN);
+
+function formatTemplate(template, values) {
+  return template.replace(/\{(\w+)\}/g, (_, key) => values[key]);
+}
+
+function localeForLanguage(language) {
+  const normalized = String(language || '').toLowerCase();
+  if (normalized.startsWith('es')) return normalized === 'es' || normalized === 'es-es' ? 'es-ES' : 'es-419';
+  if (normalized.startsWith('pt')) return normalized === 'pt-br' ? 'pt-BR' : 'pt-PT';
+  const base = normalized.split('-')[0];
+  return Object.prototype.hasOwnProperty.call(SPIRAL_MESSAGES, base) ? base : null;
+}
+
+function detectLocale() {
+  const queryLocale = new URLSearchParams(location.search).get('lang');
+  if (queryLocale) {
+    const requested = localeForLanguage(queryLocale);
+    if (requested) return requested;
+  }
+  for (const language of navigator.languages || [navigator.language]) {
+    const detected = localeForLanguage(language);
+    if (detected) return detected;
+  }
+  return 'en';
+}
+
+function localizedDef(def, spId, global = false) {
+  const labelKey = global ? globalFieldKeys[def.k] :
+    (def.k === 'turns' && spId === 'fermat' ? 'turnsPerArm' :
+      def.k === 'growth' && spId === 'logarithmic' ? 'growthPerTurn' : paramFieldKeys[def.k]);
+  const localized = { ...def, label: activeLocale.fields[labelKey] || activeLocale.ui[labelKey] };
+  if (def.type === 'select') {
+    localized.options = def.options.map(([value]) => {
+      if (global && def.k === 'tol') {
+        const number = new Intl.NumberFormat(activeLocale.locale, { maximumFractionDigits: 3 }).format(Number(value));
+        return [value, formatTemplate(activeLocale.ui.within, { value: number })];
+      }
+      const optionKey = def.k === 'arms' ? (value === 'both' ? 'bothArms' : 'oneArm') :
+        def.k === 'ends' ? (value === 'one' ? 'oneEnd' : 'bothEnds') : value;
+      const optionLabel = global && def.k === 'direction' ? activeLocale.ui[optionKey] : activeLocale.options[optionKey];
+      return [value, optionLabel];
+    });
+  }
+  return localized;
+}
+
+function setLocale(localeId, persist = false) {
+  activeLocaleId = localeId;
+  activeLocale = SPIRAL_MESSAGES[localeId];
+  document.documentElement.lang = activeLocale.locale;
+  document.title = activeLocale.title;
+  document.getElementById('pageTitle').textContent = activeLocale.title;
+  document.getElementById('lede').textContent = activeLocale.ui.lede;
+  document.getElementById('languageLabel').textContent = activeLocale.ui.language;
+  document.getElementById('languageSelect').value = localeId;
+  document.getElementById('globalBar').setAttribute('aria-label', activeLocale.ui.settings);
+  document.getElementById('chips').setAttribute('aria-label', activeLocale.ui.chooseSpirals);
+  document.getElementById('empty').textContent = activeLocale.ui.empty;
+  document.getElementById('note').textContent = activeLocale.ui.note;
+  for (const key of Object.keys(chips)) delete chips[key];
+  for (const key of Object.keys(cards)) delete cards[key];
+  for (const key of Object.keys(geoms)) delete geoms[key];
+  document.getElementById('globalBar').replaceChildren();
+  document.getElementById('chips').replaceChildren();
+  document.getElementById('cards').replaceChildren();
+  buildGlobalBar();
+  buildChips();
+  buildCards();
+  applyVisibility();
+  renderAll();
+  if (persist) {
+    const url = new URL(location.href);
+    url.searchParams.set('lang', localeId);
+    history.replaceState(null, '', url.pathname + url.search + url.hash);
+  }
+}
 
 function el(tag, attrs = {}, ...kids) {
   const e = document.createElement(tag);
@@ -314,19 +414,30 @@ function drawPreview(sp, g) {
 
 function describeSegments(c) {
   const out = [];
-  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-  if (c.C) out.push(plural(c.C, 'curve', 'curves'));
-  if (c.A) out.push(plural(c.A, 'arc', 'arcs'));
-  if (c.L) out.push(plural(c.L, 'line', 'lines'));
+  const pluralRules = new Intl.PluralRules(activeLocale.locale);
+  const numberFormat = new Intl.NumberFormat(activeLocale.locale);
+  const plural = (n, type) => `${numberFormat.format(n)} ${activeLocale.segments[type][pluralRules.select(n)] || activeLocale.segments[type].other}`;
+  if (c.C) out.push(plural(c.C, 'curve'));
+  if (c.A) out.push(plural(c.A, 'arc'));
+  if (c.L) out.push(plural(c.L, 'line'));
   return out.join(', ');
 }
 
 function updateStats(sp, g) {
   const c = cards[sp.id];
-  c.size.textContent = `${g.bbox.w.toFixed(1)} × ${g.bbox.h.toFixed(1)} mm`;
+  const dimension = new Intl.NumberFormat(activeLocale.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  c.size.textContent = `${dimension.format(g.bbox.w)} × ${dimension.format(g.bbox.h)} mm`;
   c.segs.textContent = describeSegments(g.counts);
-  c.acc.textContent = g.exact ? 'Exact' : `Within ${g.maxErr < 0.001 ? '0.001' : g.maxErr.toFixed(3)} mm`;
-  c.accLabel.textContent = g.exact ? 'Geometry' : 'Accuracy';
+  const errorValue = new Intl.NumberFormat(activeLocale.locale, { maximumFractionDigits: 3 })
+    .format(g.maxErr < 0.001 ? 0.001 : g.maxErr);
+  c.acc.textContent = g.exact ? activeLocale.ui.exact : formatTemplate(activeLocale.ui.within, { value: errorValue });
+  c.accLabel.textContent = g.exact ? activeLocale.ui.geometry : activeLocale.ui.accuracy;
+}
+
+function localizedError(error) {
+  const message = activeLocale.errors[error.code];
+  if (!message) throw new Error(`Missing translated geometry error: ${error.code}`);
+  return message;
 }
 
 function renderCard(sp) {
@@ -338,7 +449,7 @@ function renderCard(sp) {
     if (!(error instanceof GeometryLimitError)) throw error;
     delete geoms[sp.id];
     cards[sp.id].svg.replaceChildren();
-    cards[sp.id].error.textContent = error.message;
+    cards[sp.id].error.textContent = localizedError(error);
     cards[sp.id].error.hidden = false;
     cards[sp.id].size.textContent = '—';
     cards[sp.id].segs.textContent = '—';
@@ -400,8 +511,14 @@ function svgFile(items, W, H, comment) {
 
 function describeParams(sp) {
   const p = state.params[sp.id];
-  return sp.name + ': ' + sp.params.filter(d => !d.show || d.show(p))
-    .map(d => `${d.label.toLowerCase()} ${d.type === 'select' ? d.options.find(o => o[0] === p[d.k])[1] : p[d.k] + (d.unit ? ' ' + d.unit : '')}`).join(', ');
+  const numberFormat = new Intl.NumberFormat(activeLocale.locale, { maximumFractionDigits: 3 });
+  return activeLocale.spirals[sp.id].name + ': ' + sp.params.filter(d => !d.show || d.show(p))
+    .map(d => {
+      const localized = localizedDef(d, sp.id);
+      const value = d.type === 'select' ? localized.options.find(o => o[0] === p[d.k])[1] :
+        numberFormat.format(p[d.k]) + (d.unit ? ' ' + d.unit : '');
+      return `${localized.label.toLowerCase()} ${value}`;
+    }).join(', ');
 }
 
 function download(name, text) {
@@ -419,7 +536,7 @@ function exportOne(sp) {
     g = computeGeom(sp);
   } catch (error) {
     if (!(error instanceof GeometryLimitError)) throw error;
-    cards[sp.id].error.textContent = error.message;
+    cards[sp.id].error.textContent = localizedError(error);
     cards[sp.id].error.hidden = false;
     return;
   }
@@ -454,7 +571,7 @@ function exportAll() {
   } catch (error) {
     if (!(error instanceof GeometryLimitError)) throw error;
     if (failedSp) {
-      cards[failedSp.id].error.textContent = error.message;
+      cards[failedSp.id].error.textContent = localizedError(error);
       cards[failedSp.id].error.hidden = false;
     }
     return;
@@ -498,75 +615,78 @@ function loadHash() {
 function buildGlobalBar() {
   const bar = document.getElementById('globalBar');
   for (const def of GLOBAL_PARAMS) {
-    const c = buildControl(def, state.g, () => schedule('*'));
+    const c = buildControl(localizedDef(def, null, true), state.g, () => schedule('*'));
     bar.append(c.el);
   }
   bar.append(el('div', { class: 'spacer' }));
-  bar.append(el('button', { class: 'primary', id: 'dlAll', type: 'button', text: 'Download all shown', onclick: exportAll }));
+  bar.append(el('button', { class: 'primary', id: 'dlAll', type: 'button', text: activeLocale.ui.downloadAll, onclick: exportAll }));
 }
 
 function buildChips() {
   const nav = document.getElementById('chips');
   SPIRALS.forEach((sp, i) => {
+    const name = activeLocale.spirals[sp.id].name;
     const b = el('button', { class: 'chip', type: 'button', style: `--c:${LAYERS[i]}`, 'aria-pressed': 'true',
       onclick: () => setVisible(sp.id, !state.visible.has(sp.id)) },
-      el('span', { class: 'sw', 'aria-hidden': 'true' }), sp.name);
+      el('span', { class: 'sw', 'aria-hidden': 'true' }), name);
     chips[sp.id] = b;
     nav.append(b);
   });
-  nav.append(el('button', { class: 'textbtn', type: 'button', text: 'Show all',
+  nav.append(el('button', { class: 'textbtn', type: 'button', text: activeLocale.ui.showAll,
     onclick: () => { SPIRALS.forEach(s => state.visible.add(s.id)); applyVisibility(); renderAll(); saveHash(); } }));
-  nav.append(el('button', { class: 'textbtn', type: 'button', text: 'Hide all',
+  nav.append(el('button', { class: 'textbtn', type: 'button', text: activeLocale.ui.hideAll,
     onclick: () => { state.visible.clear(); applyVisibility(); saveHash(); } }));
 }
 
 function buildCards() {
   const host = document.getElementById('cards');
   SPIRALS.forEach((sp, i) => {
+    const translated = activeLocale.spirals[sp.id];
     const svg = document.createElementNS(SVGNS, 'svg');
     svg.setAttribute('role', 'img');
-    svg.setAttribute('aria-label', `${sp.name} spiral preview`);
-    const size = el('dd'), segs = el('dd'), acc = el('dd'), accLabel = el('dt', { text: 'Accuracy' });
+    svg.setAttribute('aria-label', formatTemplate(activeLocale.ui.preview, { name: translated.name }));
+    const size = el('dd'), segs = el('dd'), acc = el('dd'), accLabel = el('dt', { text: activeLocale.ui.accuracy });
     const error = el('p', { class: 'geometry-error', role: 'alert', hidden: '' });
     const controls = el('div', { class: 'controls' });
     const ctrls = [];
     const refreshShown = () => { for (const c of ctrls) if (c.def.show) c.el.hidden = !c.def.show(state.params[sp.id]); };
     for (const def of sp.params) {
-      const c = buildControl(def, state.params[sp.id], () => { refreshShown(); schedule(sp.id); });
+      const c = buildControl(localizedDef(def, sp.id), state.params[sp.id], () => { refreshShown(); schedule(sp.id); });
       ctrls.push(c);
       controls.append(c.el);
     }
     refreshShown();
-    const root = el('article', { class: 'card', style: `--c:${LAYERS[i]}`, 'aria-label': sp.name },
+    const root = el('article', { class: 'card', style: `--c:${LAYERS[i]}`, 'aria-label': translated.name },
       el('header', {},
         el('div', { class: 't' },
-          el('h2', {}, el('span', { class: 'sw', 'aria-hidden': 'true' }), sp.name),
-          el('p', { class: 'formula', text: sp.formula }),
-          el('p', { class: 'blurb', text: sp.blurb })),
-        el('button', { class: 'close', type: 'button', 'aria-label': `Hide ${sp.name}`, title: 'Hide this spiral', text: '×',
+          el('h2', {}, el('span', { class: 'sw', 'aria-hidden': 'true' }), translated.name),
+          el('p', { class: 'formula', text: translated.formula }),
+          el('p', { class: 'blurb', text: translated.blurb })),
+        el('button', { class: 'close', type: 'button', 'aria-label': formatTemplate(activeLocale.ui.hide, { name: translated.name }),
+          title: activeLocale.ui.hideTitle, text: '×',
           onclick: () => setVisible(sp.id, false) })),
       el('div', { class: 'preview' }, svg),
       error,
       el('dl', { class: 'stats' },
-        el('div', {}, el('dt', { text: 'Size' }), size),
-        el('div', {}, el('dt', { text: 'Made of' }), segs),
+        el('div', {}, el('dt', { text: activeLocale.ui.size }), size),
+        el('div', {}, el('dt', { text: activeLocale.ui.madeOf }), segs),
         el('div', {}, accLabel, acc)),
       controls,
       el('footer', {},
-        el('button', { class: 'secondary', type: 'button', text: 'Reset',
+        el('button', { class: 'secondary', type: 'button', text: activeLocale.ui.reset,
           onclick: () => { Object.assign(state.params[sp.id], defaultsFor(sp)); ctrls.forEach(c => c.sync()); refreshShown(); schedule(sp.id); } }),
-        el('button', { class: 'primary', type: 'button', text: 'Download SVG', onclick: () => exportOne(sp) })));
+        el('button', { class: 'primary', type: 'button', text: activeLocale.ui.downloadSvg, onclick: () => exportOne(sp) })));
     cards[sp.id] = { root, svg, size, segs, acc, accLabel, error, ctrls, refreshShown };
     host.append(root);
   });
 }
 
+for (const [localeId, messages] of Object.entries(SPIRAL_MESSAGES)) {
+  document.getElementById('languageSelect').append(el('option', { value: localeId, text: messages.name }));
+}
+document.getElementById('languageSelect').addEventListener('change', event => setLocale(event.target.value, true));
 loadHash();
-buildGlobalBar();
-buildChips();
-buildCards();
-applyVisibility();
-renderAll();
+setLocale(detectLocale());
 </script>
 </body>
 </html>

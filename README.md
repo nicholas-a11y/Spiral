@@ -6,6 +6,10 @@ A static, client-side spiral generator that exports true-size SVG files.
 
 Open `site/index.html` in a browser. The page has no runtime dependencies or build step.
 
+## Languages
+
+The interface supports English, Spanish (Spain and Latin America), German, French, Portuguese (Brazil and Portugal), Italian, and Dutch. It starts in the best matching language from the browser's language preferences; you can also choose a language manually. The selection is saved in the `lang` query parameter (for example, `?lang=fr`), so a shared link opens in the same language.
+
 ## Test
 
 Requires Node.js 22 or later:

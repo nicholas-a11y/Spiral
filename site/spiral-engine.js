@@ -7,9 +7,10 @@ const MAX_GEOMETRY_SEGMENTS = 20000;
 const MAX_COORDINATE_MM = 1000000;
 
 class GeometryLimitError extends Error {
-  constructor(message) {
+  constructor(message, code) {
     super(message);
     this.name = 'GeometryLimitError';
+    this.code = code;
   }
 }
 
@@ -38,7 +39,7 @@ function fitCurve(P, dP, breaks, tol) {
   function checkPoint(q) {
     if (!Number.isFinite(q[0]) || !Number.isFinite(q[1]) ||
         Math.max(Math.abs(q[0]), Math.abs(q[1])) > MAX_COORDINATE_MM) {
-      throw new GeometryLimitError('This spiral is too large to calculate. Reduce its size or number of turns.');
+      throw new GeometryLimitError('This spiral is too large to calculate. Reduce its size or number of turns.', 'tooLarge');
     }
   }
 
@@ -99,7 +100,7 @@ function fitCurve(P, dP, breaks, tol) {
 
   function rec(t0, t1, depth) {
     if (segs.length >= MAX_GEOMETRY_SEGMENTS) {
-      throw new GeometryLimitError('This spiral is too complex to calculate. Reduce its number of turns or loosen curve accuracy.');
+      throw new GeometryLimitError('This spiral is too complex to calculate. Reduce its number of turns or loosen curve accuracy.', 'tooComplex');
     }
     let best = null, bestErr = Infinity;
     for (const b of candidates(t0, t1)) {
@@ -111,7 +112,7 @@ function fitCurve(P, dP, breaks, tol) {
       rec(t0, tm, depth + 1);
       rec(tm, t1, depth + 1);
     } else if (bestErr > tol) {
-      throw new GeometryLimitError('This spiral cannot meet the selected curve accuracy. Reduce its size or loosen curve accuracy.');
+      throw new GeometryLimitError('This spiral cannot meet the selected curve accuracy. Reduce its size or loosen curve accuracy.', 'accuracy');
     } else {
       maxErr = Math.max(maxErr, bestErr);
       segs.push({ t: 'C', c1: best[1], c2: best[2], p: best[3] });
@@ -410,7 +411,7 @@ function placeGeometry(raw, opts) {
     }
   }
   if (segs.length > MAX_GEOMETRY_SEGMENTS) {
-    throw new GeometryLimitError('This spiral is too complex to calculate. Reduce its number of turns.');
+    throw new GeometryLimitError('This spiral is too complex to calculate. Reduce its number of turns.', 'tooComplex');
   }
 
   const include = q => pts.push(q);
@@ -445,7 +446,7 @@ function placeGeometry(raw, opts) {
   for (const q of pts) { minX = Math.min(minX, q[0]); maxX = Math.max(maxX, q[0]); minY = Math.min(minY, q[1]); maxY = Math.max(maxY, q[1]); }
   if (![minX, minY, maxX, maxY].every(Number.isFinite) ||
       Math.max(Math.abs(minX), Math.abs(minY), Math.abs(maxX), Math.abs(maxY)) > MAX_COORDINATE_MM) {
-    throw new GeometryLimitError('This spiral is too large to calculate. Reduce its size or number of turns.');
+    throw new GeometryLimitError('This spiral is too large to calculate. Reduce its size or number of turns.', 'tooLarge');
   }
   return { start, segs, bbox: { minX, minY, maxX, maxY, w: maxX - minX, h: maxY - minY }, counts, maxErr: raw.maxErr, exact: raw.exact };
 }
