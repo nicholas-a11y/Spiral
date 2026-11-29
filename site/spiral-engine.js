@@ -3,7 +3,8 @@
 // All geometry is in millimetres, built in maths coordinates (y up, positive angle = counter-clockwise).
 // Output primitives: L (line), C (cubic Bézier), A (circular arc). No polyline sampling.
 const TAU = Math.PI * 2;
-const MAX_GEOMETRY_SEGMENTS = 20000;
+const MAX_GEOMETRY_SEGMENTS = 100000;
+const MAX_TURNS = 999;
 const MAX_COORDINATE_MM = 1000000;
 
 class GeometryLimitError extends Error {
@@ -172,7 +173,17 @@ function polygonInvolute(n, s, r0, turns) {
   return { start, segs, maxErr: 0, exact: true };
 }
 
+// Most turns for which polygonInvolute stays within `half` of the origin.
+function polygonInvoluteTurns(n, s, r0, half) {
+  const L = s / n, rho = L / (2 * Math.sin(Math.PI / n));
+  const R0 = r0 > 0 ? r0 : L;
+  return ((half - rho - R0) / L + 1) / n;
+}
+
 // ---------- The nine spirals ----------
+// Each spiral may define fitTurns(p, half): the most turns that keep the curve within `half` mm
+// of its pole (omit when its size does not grow with turns), and pole(p): the fixed point the
+// spiral winds around, which stays put while turns change (defaults to the origin).
 const SPIRALS = [
   {
     id: 'archimedean', name: 'Archimedean', formula: 'r = a θ',
@@ -180,7 +191,7 @@ const SPIRALS = [
     params: [
       { k: 'mode', label: 'Built from', type: 'select', def: 'bezier',
         options: [['bezier', 'Bézier curves (true shape)'], ['arcs', 'Circular arcs']] },
-      { k: 'turns', label: 'Turns', type: 'range', min: 0.5, max: 40, step: 0.25, def: 6 },
+      { k: 'turns', label: 'Turns', type: 'range', min: 0.5, max: MAX_TURNS, step: 0.25, def: 6 },
       { k: 'spacing', label: 'Spacing between turns', unit: 'mm', type: 'range', min: 0.2, max: 50, step: 0.1, def: 5 },
       { k: 'r0', label: 'Start radius', unit: 'mm', type: 'range', min: 0, max: 100, step: 0.1, def: 0 },
       { k: 'centres', label: 'Arc centres', type: 'range', min: 2, max: 24, step: 1, def: 2, show: p => p.mode === 'arcs' },
@@ -190,12 +201,16 @@ const SPIRALS = [
       const a = p.spacing / TAU;
       return fitPolar(t => p.r0 + a * t, () => a, 0, TAU * p.turns, tol);
     },
+    fitTurns(p, half) {
+      if (p.mode === 'arcs') return polygonInvoluteTurns(p.centres, p.spacing, p.r0, half);
+      return (half - p.r0) / p.spacing;
+    },
   },
   {
     id: 'logarithmic', name: 'Logarithmic', formula: 'r = a e^(bθ)',
     blurb: 'Grows by the same factor every turn.',
     params: [
-      { k: 'turns', label: 'Turns', type: 'range', min: 0.5, max: 20, step: 0.25, def: 6 },
+      { k: 'turns', label: 'Turns', type: 'range', min: 0.5, max: MAX_TURNS, step: 0.25, def: 6 },
       { k: 'r0', label: 'Start radius', unit: 'mm', type: 'range', min: 0.05, max: 50, step: 0.05, def: 1 },
       { k: 'growth', label: 'Growth per turn', unit: '×', type: 'range', min: 1.05, max: 5, step: 0.01, def: 1.8 },
     ],
@@ -203,12 +218,13 @@ const SPIRALS = [
       const b = Math.log(p.growth) / TAU;
       return fitPolar(t => p.r0 * Math.exp(b * t), t => b * p.r0 * Math.exp(b * t), 0, TAU * p.turns, tol);
     },
+    fitTurns(p, half) { return Math.log(half / p.r0) / Math.log(p.growth); },
   },
   {
     id: 'fermat', name: 'Fermat', formula: 'r = ±a √θ',
     blurb: 'Turns get closer together further out.',
     params: [
-      { k: 'turns', label: 'Turns per arm', type: 'range', min: 0.5, max: 30, step: 0.25, def: 6 },
+      { k: 'turns', label: 'Turns per arm', type: 'range', min: 0.5, max: MAX_TURNS, step: 0.25, def: 6 },
       { k: 'radius', label: 'Outer radius', unit: 'mm', type: 'range', min: 1, max: 300, step: 0.5, def: 40 },
       { k: 'arms', label: 'Arms', type: 'select', def: 'both',
         options: [['both', 'Both arms, joined at the centre'], ['one', 'One arm']] },
@@ -228,7 +244,7 @@ const SPIRALS = [
     id: 'hyperbolic', name: 'Hyperbolic', formula: 'r = c ⁄ θ',
     blurb: 'Starts almost straight and coils inward forever.',
     params: [
-      { k: 'turns', label: 'Turns', type: 'range', min: 0.5, max: 30, step: 0.25, def: 6 },
+      { k: 'turns', label: 'Turns', type: 'range', min: 0.5, max: MAX_TURNS, step: 0.25, def: 6 },
       { k: 'c', label: 'Scale (c)', unit: 'mm', type: 'range', min: 1, max: 300, step: 0.5, def: 60 },
       { k: 'startDeg', label: 'Start angle', unit: '°', type: 'range', min: 5, max: 360, step: 1, def: 60 },
     ],
@@ -241,7 +257,7 @@ const SPIRALS = [
     id: 'lituus', name: 'Lituus', formula: 'r = c ⁄ √θ',
     blurb: 'Like the hyperbolic spiral, but closes in more slowly.',
     params: [
-      { k: 'turns', label: 'Turns', type: 'range', min: 0.5, max: 30, step: 0.25, def: 6 },
+      { k: 'turns', label: 'Turns', type: 'range', min: 0.5, max: MAX_TURNS, step: 0.25, def: 6 },
       { k: 'c', label: 'Scale (c)', unit: 'mm', type: 'range', min: 1, max: 300, step: 0.5, def: 40 },
       { k: 'startDeg', label: 'Start angle', unit: '°', type: 'range', min: 2, max: 360, step: 1, def: 20 },
     ],
@@ -256,7 +272,7 @@ const SPIRALS = [
     params: [
       { k: 'mode', label: 'Built from', type: 'select', def: 'bezier',
         options: [['bezier', 'Bézier curves (true shape)'], ['arcs', 'Circular arcs']] },
-      { k: 'turns', label: 'Turns', type: 'range', min: 0.5, max: 40, step: 0.25, def: 6 },
+      { k: 'turns', label: 'Turns', type: 'range', min: 0.5, max: MAX_TURNS, step: 0.25, def: 6 },
       { k: 'spacing', label: 'Spacing between turns', unit: 'mm', type: 'range', min: 0.2, max: 50, step: 0.1, def: 5 },
       { k: 'centres', label: 'Arc centres', type: 'range', min: 3, max: 36, step: 1, def: 12, show: p => p.mode === 'arcs' },
     ],
@@ -266,6 +282,11 @@ const SPIRALS = [
       const P = t => [a * (Math.cos(t) + t * Math.sin(t)), a * (Math.sin(t) - t * Math.cos(t))];
       const dP = t => [a * t * Math.cos(t), a * t * Math.sin(t)];
       return fitCurve(P, dP, angleBreaks(0, TAU * p.turns), tol);
+    },
+    fitTurns(p, half) {
+      if (p.mode === 'arcs') return polygonInvoluteTurns(p.centres, p.spacing, 0, half);
+      const a = p.spacing / TAU;
+      return half > a ? Math.sqrt((half / a) ** 2 - 1) / TAU : 0;
     },
   },
   {
@@ -290,15 +311,25 @@ const SPIRALS = [
         const q = p.growth === 'golden' ? (1 + Math.sqrt(5)) / 2 : p.ratio;
         radii = Array.from({ length: N }, (_, k) => p.radius / Math.pow(q, N - 1 - k));
       }
+      // Angles count back from the outermost arc, and the curve is shifted so the point it
+      // converges to sits at the origin; adding turns then only adds detail at the centre.
+      const angle = k => (k - (N - 1)) * Math.PI / 2;
+      const dir = a => [Math.cos(a), Math.sin(a)];
+      const q = p.growth === 'custom' ? p.ratio : (1 + Math.sqrt(5)) / 2;
+      let pole = [0, 0], r = radii[0];
+      for (let k = 0; k > -200 && r > 1e-12; k--) {
+        const rPrev = r / q, u = dir(angle(k));
+        pole = [pole[0] - (rPrev - r) * u[0], pole[1] - (rPrev - r) * u[1]];
+        r = rPrev;
+      }
+      let C = [-pole[0], -pole[1]];
       const segs = [];
-      let C = [0, 0];
-      const start = [radii[0], 0];
+      const start = [C[0] + radii[0] * Math.cos(angle(0)), C[1] + radii[0] * Math.sin(angle(0))];
       for (let k = 0; k < N; k++) {
-        const a0 = k * Math.PI / 2;
-        segs.push(...arcSegs(C[0], C[1], radii[k], a0, Math.PI / 2));
+        segs.push(...arcSegs(C[0], C[1], radii[k], angle(k), Math.PI / 2));
         if (k + 1 < N) {
-          const a1 = a0 + Math.PI / 2, E = segs[segs.length - 1].p;
-          C = [E[0] - radii[k + 1] * Math.cos(a1), E[1] - radii[k + 1] * Math.sin(a1)];
+          const u = dir(angle(k + 1));
+          C = [C[0] + (radii[k] - radii[k + 1]) * u[0], C[1] + (radii[k] - radii[k + 1]) * u[1]];
         }
       }
       return { start, segs, maxErr: 0, exact: true };
@@ -309,7 +340,7 @@ const SPIRALS = [
     blurb: 'Straight sides with optional rounded corners.',
     params: [
       { k: 'sides', label: 'Sides', type: 'range', min: 3, max: 12, step: 1, def: 4 },
-      { k: 'turns', label: 'Turns', type: 'range', min: 0.5, max: 40, step: 0.25, def: 6 },
+      { k: 'turns', label: 'Turns', type: 'range', min: 0.5, max: MAX_TURNS, step: 0.25, def: 6 },
       { k: 'spacing', label: 'Spacing between turns', unit: 'mm', type: 'range', min: 0.2, max: 50, step: 0.1, def: 5 },
       { k: 'corner', label: 'Corner radius', unit: 'mm', type: 'range', min: 0, max: 20, step: 0.1, def: 0 },
     ],
@@ -339,12 +370,28 @@ const SPIRALS = [
       segs.push({ t: 'L', p: pts[count] });
       return { start: pts[0], segs, maxErr: 0, exact: true };
     },
+    // Square-ish shapes would waste the work area with a circular bound, so measure the true
+    // (rotated) bounding box of the vertices instead.
+    fitTurns(p, half, opts = {}) {
+      const n = p.sides, al = TAU / n, delta = p.spacing * 2 * Math.tan(Math.PI / n) / n;
+      const a = (opts.rotation || 0) * Math.PI / 180, mx = opts.direction === 'cw' ? -1 : 1;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      let x = 0, y = 0, minX = 0, maxX = 0, minY = 0, maxY = 0, k = 0;
+      for (; k < MAX_TURNS * n; k++) {
+        x += Math.cos(k * al) * (k + 1) * delta;
+        y += Math.sin(k * al) * (k + 1) * delta;
+        const rx = x * mx * ca - y * sa, ry = x * mx * sa + y * ca;
+        minX = Math.min(minX, rx); maxX = Math.max(maxX, rx); minY = Math.min(minY, ry); maxY = Math.max(maxY, ry);
+        if (maxX - minX > 2 * half || maxY - minY > 2 * half) break;
+      }
+      return k / n;
+    },
   },
   {
     id: 'clothoid', name: 'Euler / clothoid', formula: 'κ(s) = s ⁄ A²',
     blurb: 'Curvature grows steadily along its length.',
     params: [
-      { k: 'turns', label: 'Turns', type: 'range', min: 0.25, max: 12, step: 0.25, def: 4 },
+      { k: 'turns', label: 'Turns', type: 'range', min: 0.25, max: MAX_TURNS, step: 0.25, def: 4 },
       { k: 'scale', label: 'Scale (A)', unit: 'mm', type: 'range', min: 1, max: 200, step: 0.5, def: 30 },
       { k: 'ends', label: 'Ends', type: 'select', def: 'one',
         options: [['one', 'One end'], ['both', 'Both ends (S-shape)']] },
@@ -377,8 +424,18 @@ const SPIRALS = [
       const breaks = p.ends === 'both' ? pos.slice(1).reverse().map(s => -s).concat(pos) : pos;
       return fitCurve(P, dP, breaks, tol);
     },
+    // One end coils around the Fresnel limit point; the S-shape is symmetric about the origin.
+    pole(p) { const c = p.scale * Math.sqrt(Math.PI) / 2; return p.ends === 'both' ? [0, 0] : [c, c]; },
   },
 ];
+
+// Largest turns setting (snapped to the slider step) that keeps a spiral within a square of side maxSize.
+function turnLimit(sp, p, maxSize, opts) {
+  const def = sp.params.find(d => d.k === 'turns');
+  if (!sp.fitTurns) return def.max;
+  const fit = Math.floor(sp.fitTurns(p, maxSize / 2, opts) / def.step + 1e-9) * def.step;
+  return Math.min(def.max, Math.max(def.min, Number.isFinite(fit) ? fit : def.min));
+}
 
 // ---------- Transform to SVG space (y down), measure, and write path data ----------
 function placeGeometry(raw, opts) {
@@ -448,7 +505,23 @@ function placeGeometry(raw, opts) {
       Math.max(Math.abs(minX), Math.abs(minY), Math.abs(maxX), Math.abs(maxY)) > MAX_COORDINATE_MM) {
     throw new GeometryLimitError('This spiral is too large to calculate. Reduce its size or number of turns.', 'tooLarge');
   }
-  return { start, segs, bbox: { minX, minY, maxX, maxY, w: maxX - minX, h: maxY - minY }, counts, maxErr: raw.maxErr, exact: raw.exact };
+  // Furthest reach from the pole, so previews can stay centred on it as turns change.
+  const centre = X(raw.pole || [0, 0]);
+  let reach = 0;
+  const reachTo = q => { reach = Math.max(reach, Math.hypot(q[0] - centre[0], q[1] - centre[1])); };
+  pts.forEach(reachTo);
+  for (const s of segs) {
+    if (s.t !== 'A') continue;
+    const d = Math.hypot(s.c[0] - centre[0], s.c[1] - centre[1]);
+    if (d < 1e-12) continue;
+    const away = Math.atan2(s.c[1] - centre[1], s.c[0] - centre[0]);
+    const startAngle = Math.atan2(s.p0[1] - s.c[1], s.p0[0] - s.c[0]);
+    let delta = (away - startAngle) % TAU;
+    if (s.sweep > 0 && delta < 0) delta += TAU;
+    if (s.sweep < 0 && delta > 0) delta -= TAU;
+    if (Math.abs(delta) <= Math.abs(s.sweep)) reach = Math.max(reach, d + s.r);
+  }
+  return { start, segs, bbox: { minX, minY, maxX, maxY, w: maxX - minX, h: maxY - minY }, centre, reach, counts, maxErr: raw.maxErr, exact: raw.exact };
 }
 
 function fmt(v) {
@@ -475,5 +548,5 @@ function defaultsFor(sp) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { TAU, MAX_GEOMETRY_SEGMENTS, GeometryLimitError, bez, bezD, fitCurve, SPIRALS, placeGeometry, pathData, fmt, defaultsFor };
+  module.exports = { TAU, MAX_GEOMETRY_SEGMENTS, MAX_TURNS, turnLimit, GeometryLimitError, bez, bezD, fitCurve, SPIRALS, placeGeometry, pathData, fmt, defaultsFor };
 }

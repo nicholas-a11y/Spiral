@@ -203,6 +203,7 @@ const GLOBAL_PARAMS = [
     options: [['0.001', 'Within 0.001 mm'], ['0.005', 'Within 0.005 mm'], ['0.01', 'Within 0.01 mm'], ['0.025', 'Within 0.025 mm'], ['0.05', 'Within 0.05 mm']] },
   { k: 'nodes', label: 'Show nodes and handles', type: 'toggle', def: false },
   { k: 'grid', label: 'Show grid', type: 'toggle', def: true },
+  { k: 'maxSize', label: 'Maximum size', unit: 'mm', type: 'range', min: 10, max: 2000, step: 1, def: 400 },
 ];
 
 const state = {
@@ -214,7 +215,7 @@ const geoms = {};
 const cards = {};
 const chips = {};
 let uidN = 0;
-const globalFieldKeys = { direction: 'direction', rotation: 'rotation', tol: 'curveAccuracy', nodes: 'showNodes', grid: 'showGrid' };
+const globalFieldKeys = { direction: 'direction', rotation: 'rotation', tol: 'curveAccuracy', nodes: 'showNodes', grid: 'showGrid', maxSize: 'maxSize' };
 const paramFieldKeys = {
   mode: 'builtFrom', turns: 'turns', spacing: 'spacing', r0: 'startRadius', centres: 'arcCentres', growth: 'growth',
   radius: 'outerRadius', arms: 'arms', c: 'scaleC', startDeg: 'startAngle', ratio: 'ratio',
@@ -337,10 +338,11 @@ function buildControl(def, obj, onChange) {
       el('div', { class: 'row' }, range, el('span', { class: 'num' }, num, el('span', { class: 'unit', text: def.unit || '' }))));
     const dp = decimals(def.step);
     const sync = () => { range.value = obj[def.k]; num.value = Number(obj[def.k]).toFixed(dp); };
+    const setMax = max => { range.max = max; num.max = max; };
     range.addEventListener('input', () => { obj[def.k] = clampVal(def, range.value); num.value = Number(obj[def.k]).toFixed(dp); onChange(); });
     num.addEventListener('change', () => { obj[def.k] = clampVal(def, num.value); sync(); onChange(); });
     sync();
-    return { el: wrap, sync, def };
+    return { el: wrap, sync, setMax, def };
   }
   if (def.type === 'select') {
     const sel = el('select', { id }, ...def.options.map(([v, t]) => el('option', { value: v, text: t })));
@@ -360,8 +362,19 @@ function buildControl(def, obj, onChange) {
 
 // ----- Geometry for a card -----
 function computeGeom(sp) {
-  const raw = sp.gen(state.params[sp.id], Number(state.g.tol));
+  const p = state.params[sp.id];
+  const raw = sp.gen(p, Number(state.g.tol));
+  raw.pole = sp.pole ? sp.pole(p) : null;
   return placeGeometry(raw, state.g);
+}
+
+// Keep each spiral's turns within what fits the maximum size, and size its slider to match.
+function applyTurnLimit(sp) {
+  const p = state.params[sp.id], limit = turnLimit(sp, p, state.g.maxSize, state.g);
+  if (p.turns > limit) p.turns = limit;
+  const card = cards[sp.id];
+  const c = card && card.ctrls.find(ctrl => ctrl.def.k === 'turns');
+  if (c) { c.setMax(limit); c.sync(); }
 }
 
 function niceStep(side) {
@@ -371,9 +384,9 @@ function niceStep(side) {
 
 const SVGNS = 'http://www.w3.org/2000/svg';
 function drawPreview(sp, g) {
-  const b = g.bbox, size = Math.max(b.w, b.h) || 1, side = size * 1.12;
-  const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
-  const x0 = cx - side / 2, y0 = cy - side / 2;
+  // Centre on the spiral's pole and size by its reach so the view stays put as turns change.
+  const half = (g.reach || 1) * 1.06, side = 2 * half;
+  const x0 = g.centre[0] - half, y0 = g.centre[1] - half;
   const parts = [];
   if (state.g.grid) {
     const step = niceStep(side), major = step * 5;
@@ -615,7 +628,10 @@ function loadHash() {
 function buildGlobalBar() {
   const bar = document.getElementById('globalBar');
   for (const def of GLOBAL_PARAMS) {
-    const c = buildControl(localizedDef(def, null, true), state.g, () => schedule('*'));
+    const c = buildControl(localizedDef(def, null, true), state.g, () => {
+      if (['maxSize', 'rotation', 'direction'].includes(def.k)) SPIRALS.forEach(applyTurnLimit);
+      schedule('*');
+    });
     bar.append(c.el);
   }
   bar.append(el('div', { class: 'spacer' }));
@@ -651,7 +667,7 @@ function buildCards() {
     const ctrls = [];
     const refreshShown = () => { for (const c of ctrls) if (c.def.show) c.el.hidden = !c.def.show(state.params[sp.id]); };
     for (const def of sp.params) {
-      const c = buildControl(localizedDef(def, sp.id), state.params[sp.id], () => { refreshShown(); schedule(sp.id); });
+      const c = buildControl(localizedDef(def, sp.id), state.params[sp.id], () => { refreshShown(); applyTurnLimit(sp); schedule(sp.id); });
       ctrls.push(c);
       controls.append(c.el);
     }
@@ -674,9 +690,10 @@ function buildCards() {
       controls,
       el('footer', {},
         el('button', { class: 'secondary', type: 'button', text: activeLocale.ui.reset,
-          onclick: () => { Object.assign(state.params[sp.id], defaultsFor(sp)); ctrls.forEach(c => c.sync()); refreshShown(); schedule(sp.id); } }),
+          onclick: () => { Object.assign(state.params[sp.id], defaultsFor(sp)); ctrls.forEach(c => c.sync()); refreshShown(); applyTurnLimit(sp); schedule(sp.id); } }),
         el('button', { class: 'primary', type: 'button', text: activeLocale.ui.downloadSvg, onclick: () => exportOne(sp) })));
     cards[sp.id] = { root, svg, size, segs, acc, accLabel, error, ctrls, refreshShown };
+    applyTurnLimit(sp);
     host.append(root);
   });
 }

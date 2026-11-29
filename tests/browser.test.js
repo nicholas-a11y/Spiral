@@ -58,7 +58,7 @@ async function openSite(t, { locale = 'en-US', lang = 'en' } = {}) {
 test('every supported locale has complete interface, spiral, option, and error translations', () => {
   const expectedLocales = ['en', 'es-ES', 'es-419', 'de', 'fr', 'pt-BR', 'pt-PT', 'it', 'nl'];
   const uiKeys = [
-    'language', 'settings', 'direction', 'rotation', 'curveAccuracy', 'within', 'showNodes', 'showGrid',
+    'language', 'settings', 'direction', 'rotation', 'curveAccuracy', 'within', 'showNodes', 'showGrid', 'maxSize',
     'downloadAll', 'chooseSpirals', 'showAll', 'hideAll', 'empty', 'lede', 'note', 'size', 'madeOf',
     'accuracy', 'geometry', 'exact', 'preview', 'hide', 'hideTitle', 'reset', 'downloadSvg', 'ccw', 'cw',
   ];
@@ -109,6 +109,20 @@ function assertSvg(svg) {
   }
   for (const item of svg.paths) assert.doesNotMatch(item.data, /NaN|Infinity/);
 }
+
+// The maximum-size limit keeps real settings computable, so simulate an engine limit to test error handling.
+async function failGeometryAtTurns(page, spiralId, turns, code) {
+  await page.evaluate(([id, at, errorCode]) => {
+    const sp = SPIRALS.find(item => item.id === id);
+    const gen = sp.gen;
+    sp.gen = (p, tol) => {
+      if (p.turns === at) throw new GeometryLimitError('Simulated limit', errorCode);
+      return gen.call(sp, p, tol);
+    };
+  }, [spiralId, turns, code]);
+}
+
+const nextFrame = page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve())));
 
 test('site renders previews and restores changed settings from its URL', async t => {
   const { page, errors } = await openSite(t);
@@ -164,11 +178,10 @@ test('geometry-limit errors are translated in every supported locale', async t =
     await page.locator('#languageSelect').selectOption(localeId);
     const card = page.getByRole('article', { name: locale.spirals.logarithmic.name });
     if (index === 0) {
-      for (const [label, value] of [['Turns', '20'], ['Start radius', '50'], ['Growth per turn', '5']]) {
-        const input = card.getByRole('spinbutton', { name: label });
-        await input.fill(value);
-        await input.press('Tab');
-      }
+      await failGeometryAtTurns(page, 'logarithmic', 7, 'tooLarge');
+      const input = card.getByRole('spinbutton', { name: 'Turns', exact: true });
+      await input.fill('7');
+      await input.press('Tab');
     }
     const alert = card.getByRole('alert');
     await alert.waitFor({ state: 'visible', timeout: 5000 });
@@ -226,15 +239,40 @@ test('individual and combined downloads are valid, sized SVGs', async t => {
 test('oversized geometry shows an error and recovers on reset', async t => {
   const { page, errors } = await openSite(t);
   const card = page.getByRole('article', { name: 'Logarithmic' });
-  for (const [label, value] of [['Turns', '20'], ['Start radius', '50'], ['Growth per turn', '5']]) {
-    const input = card.getByRole('spinbutton', { name: label });
-    await input.fill(value);
-    await input.press('Tab');
-  }
+  await failGeometryAtTurns(page, 'logarithmic', 7, 'tooComplex');
+  const input = card.getByRole('spinbutton', { name: 'Turns', exact: true });
+  await input.fill('7');
+  await input.press('Tab');
   const alert = card.getByRole('alert');
   await alert.waitFor({ state: 'visible', timeout: 5000 });
-  assert.match(await alert.textContent(), /too large|too complex/i);
+  assert.match(await alert.textContent(), /too complex/i);
   await card.getByRole('button', { name: 'Reset' }).click();
   await alert.waitFor({ state: 'hidden', timeout: 5000 });
+  assert.deepEqual(errors, []);
+});
+
+test('turn limits follow the maximum size and previews stay centred on the spiral', async t => {
+  const { page, errors } = await openSite(t);
+  const card = page.getByRole('article', { name: 'Archimedean' });
+  const turns = card.getByRole('spinbutton', { name: 'Turns', exact: true });
+  const slider = card.getByRole('slider', { name: 'Turns', exact: true });
+  assert.equal(await slider.getAttribute('max'), '40');
+
+  const maxSize = page.locator('#globalBar').getByRole('spinbutton', { name: 'Maximum size' });
+  await maxSize.fill('50');
+  await maxSize.press('Tab');
+  assert.equal(await slider.getAttribute('max'), '5');
+  assert.equal(await turns.inputValue(), '5.00');
+
+  for (const value of ['2', '2.25', '3.5', '5']) {
+    await turns.fill(value);
+    await turns.press('Tab');
+    await nextFrame(page);
+    const box = await card.locator('.preview svg').evaluate(svg => {
+      const b = svg.viewBox.baseVal;
+      return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    });
+    assert.ok(Math.hypot(box.x, box.y) < 1e-3, `turns ${value}: preview centre moved to ${box.x}, ${box.y}`);
+  }
   assert.deepEqual(errors, []);
 });

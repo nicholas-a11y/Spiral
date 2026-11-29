@@ -14,6 +14,7 @@ const SPIRAL_MESSAGES = {
       within: 'Within {value} mm',
       showNodes: 'Show nodes and handles',
       showGrid: 'Show grid',
+      maxSize: 'Maximum size',
       downloadAll: 'Download all shown',
       chooseSpirals: 'Choose which spirals to show',
       showAll: 'Show all',
@@ -71,7 +72,7 @@ const SPIRAL_MESSAGES = {
     ui: {
       language: 'Idioma', settings: 'Ajustes para todas las espirales', direction: 'Sentido de giro',
       rotation: 'Rotación', curveAccuracy: 'Precisión de curva', within: 'Con un error máximo de {value} mm',
-      showNodes: 'Mostrar nodos y manejadores', showGrid: 'Mostrar cuadrícula',
+      showNodes: 'Mostrar nodos y manejadores', showGrid: 'Mostrar cuadrícula', maxSize: 'Tamaño máximo',
       downloadAll: 'Descargar todas las visibles', chooseSpirals: 'Elige qué espirales mostrar',
       showAll: 'Mostrar todas', hideAll: 'Ocultar todas',
       empty: 'No se muestra ninguna espiral. Elige una de la lista de arriba.',
@@ -118,7 +119,7 @@ const SPIRAL_MESSAGES = {
     ui: {
       language: 'Idioma', settings: 'Ajustes para todas las espirales', direction: 'Sentido de giro',
       rotation: 'Rotación', curveAccuracy: 'Precisión de curva', within: 'Con un error máximo de {value} mm',
-      showNodes: 'Mostrar nodos y manijas', showGrid: 'Mostrar cuadrícula',
+      showNodes: 'Mostrar nodos y manijas', showGrid: 'Mostrar cuadrícula', maxSize: 'Tamaño máximo',
       downloadAll: 'Descargar todas las visibles', chooseSpirals: 'Elige qué espirales mostrar',
       showAll: 'Mostrar todas', hideAll: 'Ocultar todas',
       empty: 'No se muestra ninguna espiral. Elige una de la lista de arriba.',
@@ -165,7 +166,7 @@ const SPIRAL_MESSAGES = {
     ui: {
       language: 'Sprache', settings: 'Einstellungen für alle Spiralen', direction: 'Drehrichtung',
       rotation: 'Drehung', curveAccuracy: 'Kurvengenauigkeit', within: 'Abweichung höchstens {value} mm',
-      showNodes: 'Knoten und Griffe anzeigen', showGrid: 'Raster anzeigen',
+      showNodes: 'Knoten und Griffe anzeigen', showGrid: 'Raster anzeigen', maxSize: 'Maximale Größe',
       downloadAll: 'Alle angezeigten herunterladen', chooseSpirals: 'Anzuzeigende Spiralen auswählen',
       showAll: 'Alle anzeigen', hideAll: 'Alle ausblenden',
       empty: 'Keine Spiralen angezeigt. Wähle oben eine aus.',
@@ -212,7 +213,7 @@ const SPIRAL_MESSAGES = {
     ui: {
       language: 'Langue', settings: 'Réglages de toutes les spirales', direction: 'Sens de rotation',
       rotation: 'Rotation', curveAccuracy: 'Précision des courbes', within: 'Écart maximal : {value} mm',
-      showNodes: 'Afficher les nœuds et poignées', showGrid: 'Afficher la grille',
+      showNodes: 'Afficher les nœuds et poignées', showGrid: 'Afficher la grille', maxSize: 'Taille maximale',
       downloadAll: 'Télécharger toutes les spirales affichées', chooseSpirals: 'Choisir les spirales à afficher',
       showAll: 'Tout afficher', hideAll: 'Tout masquer',
       empty: 'Aucune spirale affichée. Choisissez-en une dans la liste ci-dessus.',
@@ -259,7 +260,7 @@ const SPIRAL_MESSAGES = {
     ui: {
       language: 'Idioma', settings: 'Configurações de todas as espirais', direction: 'Sentido de rotação',
       rotation: 'Rotação', curveAccuracy: 'Precisão da curva', within: 'Desvio máximo de {value} mm',
-      showNodes: 'Mostrar nós e alças', showGrid: 'Mostrar grade',
+      showNodes: 'Mostrar nós e alças', showGrid: 'Mostrar grade', maxSize: 'Tamanho máximo',
       downloadAll: 'Baixar todas as espirais exibidas', chooseSpirals: 'Escolha quais espirais exibir',
       showAll: 'Mostrar todas', hideAll: 'Ocultar todas',
       empty: 'Nenhuma espiral está sendo exibida. Escolha uma na lista acima.',
@@ -306,7 +307,7 @@ const SPIRAL_MESSAGES = {
     ui: {
       language: 'Idioma', settings: 'Definições de todas as espirais', direction: 'Sentido de rotação',
       rotation: 'Rotação', curveAccuracy: 'Precisão da curva', within: 'Desvio máximo de {value} mm',
-      showNodes: 'Mostrar nós e pegas', showGrid: 'Mostrar grelha',
+      showNodes: 'Mostrar nós e pegas', showGrid: 'Mostrar grelha', maxSize: 'Tamanho máximo',
       downloadAll: 'Transferir todas as espirais visíveis', chooseSpirals: 'Escolha as espirais a mostrar',
       showAll: 'Mostrar todas', hideAll: 'Ocultar todas',
       empty: 'Não está nenhuma espiral visível. Escolha uma na lista acima.',
@@ -353,7 +354,7 @@ const SPIRAL_MESSAGES = {
     ui: {
       language: 'Lingua', settings: 'Impostazioni per tutte le spirali', direction: 'Direzione di rotazione',
       rotation: 'Rotazione', curveAccuracy: 'Precisione della curva', within: 'Entro {value} mm',
-      showNodes: 'Mostra nodi e maniglie', showGrid: 'Mostra griglia',
+      showNodes: 'Mostra nodi e maniglie', showGrid: 'Mostra griglia', maxSize: 'Dimensione massima',
       downloadAll: 'Scarica tutte quelle visualizzate', chooseSpirals: 'Scegli quali spirali visualizzare',
       showAll: 'Mostra tutte', hideAll: 'Nascondi tutte',
       empty: 'Nessuna spirale visualizzata. Scegline una dall’elenco qui sopra.',
@@ -400,7 +401,7 @@ const SPIRAL_MESSAGES = {
     ui: {
       language: 'Taal', settings: 'Instellingen voor alle spiralen', direction: 'Draairichting',
       rotation: 'Rotatie', curveAccuracy: 'Nauwkeurigheid van de curve', within: 'Binnen {value} mm',
-      showNodes: 'Knooppunten en handgrepen tonen', showGrid: 'Raster tonen',
+      showNodes: 'Knooppunten en handgrepen tonen', showGrid: 'Raster tonen', maxSize: 'Maximale grootte',
       downloadAll: 'Alle getoonde spiralen downloaden', chooseSpirals: 'Kies welke spiralen je wilt tonen',
       showAll: 'Alles tonen', hideAll: 'Alles verbergen',
       empty: 'Er worden geen spiralen getoond. Kies er hierboven een.',

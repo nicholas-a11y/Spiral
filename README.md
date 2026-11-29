@@ -32,4 +32,6 @@ https://nicholas-a11y.github.io/Spiral/
 
 ## SVG sizing
 
+**Maximum size** (400 mm by default) is the largest square the spirals should fit in. Each spiral's **Turns** slider is limited to the most turns that fit, up to 999. Spirals whose size does not grow with turns (Fermat, hyperbolic, lituus, clothoid) can always reach 999; quarter-arc is limited to 10 turns because further arcs are too small to cut. Previews stay centred on the point each spiral winds around, so changing turns does not shift the view.
+
 Exports declare millimetre dimensions and retain a 0.001 mm safety margin around the geometry to prevent decimal rounding from clipping the path. Verify sizing in the target application with a known measurement before production use.

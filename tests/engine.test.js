@@ -131,3 +131,43 @@ test('maximum advertised settings still produce finite geometry', () => {
     assert.ok(Number.isFinite(g.bbox.w) && g.bbox.w > 0, sp.id);
   }
 });
+
+test('turn limits keep each spiral within the maximum size', () => {
+  const cases = [
+    ['archimedean', {}], ['archimedean', { mode: 'arcs', centres: 5, r0: 3 }], ['logarithmic', { growth: 1.3, r0: 0.5 }],
+    ['involute', {}], ['involute', { mode: 'arcs' }], ['polygonal', { sides: 4 }], ['polygonal', { sides: 7, corner: 4 }],
+  ];
+  for (const [id, changes] of cases) {
+    for (const [direction, rotation] of [['ccw', 0], ['cw', 30]]) {
+      const p = params(id, changes);
+      const limit = E.turnLimit(byId(id), p, 300, { direction, rotation });
+      assert.ok(limit > p.turns && limit < E.MAX_TURNS, `${id}: ${limit}`);
+      const g = geometry(id, { ...changes, turns: limit }, direction, rotation);
+      assert.ok(g.bbox.w <= 300 + 1e-6 && g.bbox.h <= 300 + 1e-6, `${id}: ${g.bbox.w} x ${g.bbox.h}`);
+      assert.ok(g.bbox.w > 240 || g.bbox.h > 240, `${id} should use most of the area: ${g.bbox.w} x ${g.bbox.h}`);
+    }
+  }
+  for (const id of ['fermat', 'hyperbolic', 'lituus', 'clothoid']) assert.equal(E.turnLimit(byId(id), params(id), 10), E.MAX_TURNS, id);
+});
+
+test('a dense 999-turn spiral fits the default work area', () => {
+  const p = { spacing: 0.2, r0: 0 };
+  assert.equal(E.turnLimit(byId('archimedean'), params('archimedean', p), 400), E.MAX_TURNS);
+  const g = geometry('archimedean', { ...p, turns: E.MAX_TURNS });
+  assert.ok(g.segs.length <= E.MAX_GEOMETRY_SEGMENTS);
+  assert.ok(g.bbox.w <= 400 && g.bbox.h <= 400);
+});
+
+test('quarter-arc keeps its outer arc and centre fixed as turns change', () => {
+  const sp = byId('quarter');
+  const place = turns => {
+    const p = params('quarter', { turns });
+    const raw = sp.gen(p, 0.01);
+    return E.placeGeometry(raw, { direction: 'ccw', rotation: 0 });
+  };
+  const a = place(3), b = place(3.25), c = place(10);
+  for (const g of [b, c]) {
+    assert.ok(Math.hypot(g.segs.at(-1).p[0] - a.segs.at(-1).p[0], g.segs.at(-1).p[1] - a.segs.at(-1).p[1]) < 1e-9);
+  }
+  assert.ok(Math.hypot(...c.start) < 0.01, 'innermost arcs converge on the centre');
+});
