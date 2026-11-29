@@ -162,7 +162,7 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 <div class="wrap">
   <header class="top">
     <h1>Spiral generator</h1>
-    <p class="lede">Nine spirals built from true Bézier curves and circular arcs, measured in millimetres and ready to import into LightBurn as SVG.</p>
+    <p class="lede">Nine spirals built from true Bézier curves and circular arcs, measured in millimetres and ready to download as SVG.</p>
   </header>
 
   <section class="bar" id="globalBar" aria-label="Settings for all spirals"></section>
@@ -172,7 +172,7 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   <main class="grid" id="cards"></main>
   <p class="empty" id="empty" hidden>No spirals are showing. Choose one from the list above.</p>
 
-  <p class="note">Exports keep their real size: a 5 mm spacing measures 5 mm in LightBurn. Each spiral uses its own LightBurn layer colour (01 to 09), so when you download them all together, each one lands on a separate layer. Curve accuracy sets how closely the Bézier curves must follow the mathematical spiral; arcs and straight sides are always exact.</p>
+  <p class="note">SVG exports use millimetres: a 5 mm spacing is represented as 5 mm. When downloaded together, each spiral has a different stroke colour. Curve accuracy sets how closely the Bézier curves must follow the mathematical spiral; arcs and straight sides are always exact.</p>
 </div>
 
 <script src="spiral-engine.js"></script>

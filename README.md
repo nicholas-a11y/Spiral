@@ -1,6 +1,6 @@
 # Spiral generator
 
-A static, client-side spiral generator that exports true-size SVG files for LightBurn.
+A static, client-side spiral generator that exports true-size SVG files.
 
 ## Run locally
 
@@ -28,4 +28,4 @@ https://nicholas-a11y.github.io/SpiralToolpath/
 
 ## SVG sizing
 
-Exports declare millimetre dimensions and retain a 0.001 mm safety margin around the geometry to prevent decimal rounding from clipping the path. LightBurn import sizing should still be verified with a known measurement before production use.
+Exports declare millimetre dimensions and retain a 0.001 mm safety margin around the geometry to prevent decimal rounding from clipping the path. Verify sizing in the target application with a known measurement before production use.
