@@ -56,11 +56,23 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/configure-pages@v6
-      # Version script URLs so browsers never pair a new page with cached old scripts.
-      - name: Stamp script versions
+      # Inline the scripts so the published page and its code are one file and can never be
+      # served from different deployments (Pages lets browsers cache each file separately).
+      - name: Inline scripts into the page
         run: |
-          sed -i -E 's/src="(spiral-engine|translations)\.js"/src="\1.js?v=${{ github.sha }}"/' site/index.html
-          grep -c '\.js?v=${{ github.sha }}' site/index.html | grep -qx 2
+          node -e '
+            const fs = require("fs");
+            let html = fs.readFileSync("site/index.html", "utf8");
+            for (const name of ["spiral-engine.js", "translations.js"]) {
+              const tag = `<script src="${name}"></script>`;
+              const code = fs.readFileSync(`site/${name}`, "utf8");
+              if (!html.includes(tag)) throw new Error(`missing ${tag}`);
+              if (/<\/script|<!--/i.test(code)) throw new Error(`${name} cannot be inlined safely`);
+              html = html.replace(tag, () => `<script>\n${code}\n</script>`);
+            }
+            if (/<script src=/.test(html)) throw new Error("unexpected external script left in page");
+            fs.writeFileSync("site/index.html", html);
+          '
       - uses: actions/upload-pages-artifact@v4
         with:
           path: site
