@@ -10,9 +10,9 @@ const { SPIRALS } = require('../site/spiral-engine.js');
 const translations = require('../site/translations.js');
 
 const assets = {
-  '/SpiralToolpath/': ['index.html', 'text/html; charset=utf-8'],
-  '/SpiralToolpath/spiral-engine.js': ['spiral-engine.js', 'text/javascript; charset=utf-8'],
-  '/SpiralToolpath/translations.js': ['translations.js', 'text/javascript; charset=utf-8'],
+  '/Spiral/': ['index.html', 'text/html; charset=utf-8'],
+  '/Spiral/spiral-engine.js': ['spiral-engine.js', 'text/javascript; charset=utf-8'],
+  '/Spiral/translations.js': ['translations.js', 'text/javascript; charset=utf-8'],
 };
 let server, browser, baseUrl;
 
@@ -34,7 +34,7 @@ test.before(async () => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', resolve);
   });
-  baseUrl = `http://127.0.0.1:${server.address().port}/SpiralToolpath/`;
+  baseUrl = `http://127.0.0.1:${server.address().port}/Spiral/`;
   browser = await chromium.launch();
 });
 

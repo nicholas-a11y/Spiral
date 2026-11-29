@@ -28,7 +28,7 @@ The GitHub Actions workflow tests pull requests and pushes to `main`. After a pa
 
 In the repository settings, choose **Settings → Pages → Build and deployment → Source → GitHub Actions**. The expected site URL is:
 
-https://nicholas-a11y.github.io/SpiralToolpath/
+https://nicholas-a11y.github.io/Spiral/
 
 ## SVG sizing
 
