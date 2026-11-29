@@ -4,9 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Spiral generator</title>
+<meta name="description" id="metaDescription" content="Nine spirals built from true Bézier curves and circular arcs, measured in millimetres and ready to download as SVG.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 16a2 2 0 0 1 4 0a4 4 0 0 1-8 0a6 6 0 0 1 12 0a8 8 0 0 1-16 0a10 10 0 0 1 20 0a12 12 0 0 1-24 0' fill='none' stroke='%231F4FD8' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=STIX+Two+Text:ital@1&display=swap" rel="stylesheet">
+<!-- Load the fonts without blocking the first paint; the fallback fonts show until they arrive. -->
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=STIX+Two+Text:ital@1&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=STIX+Two+Text:ital@1&display=swap" rel="stylesheet"></noscript>
 <style>
 :root {
   color-scheme: light;
@@ -282,6 +286,7 @@ function setLocale(localeId, persist = false) {
   document.title = activeLocale.title;
   document.getElementById('pageTitle').textContent = activeLocale.title;
   document.getElementById('lede').textContent = activeLocale.ui.lede;
+  document.getElementById('metaDescription').content = activeLocale.ui.lede;
   document.getElementById('languageLabel').textContent = activeLocale.ui.language;
   document.getElementById('languageSelect').value = localeId;
   document.getElementById('globalBar').setAttribute('aria-label', activeLocale.ui.settings);
