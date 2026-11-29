@@ -22,7 +22,7 @@ The GitHub Actions workflow runs tests for pushes and pull requests. A passing p
 
 In the repository settings, choose **Settings → Pages → Build and deployment → Source → GitHub Actions**. The expected site URL is:
 
-https://nicholas-leqeta-lightburn.github.io/spiralgenerator/
+https://nicholas-a11y.github.io/SpiralToolpath/
 
 ## SVG sizing
 
