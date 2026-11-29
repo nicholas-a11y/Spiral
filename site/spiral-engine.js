@@ -370,21 +370,31 @@ const SPIRALS = [
       segs.push({ t: 'L', p: pts[count] });
       return { start: pts[0], segs, maxErr: 0, exact: true };
     },
-    // Square-ish shapes would waste the work area with a circular bound, so measure the true
-    // (rotated) bounding box of the vertices instead.
+    // Measured from the fixed centre with a square bound, so square-ish shapes can fill the work
+    // area; the check uses the rotated vertices, which the rounded corners never pass.
     fitTurns(p, half, opts = {}) {
       const n = p.sides, al = TAU / n, delta = p.spacing * 2 * Math.tan(Math.PI / n) / n;
       const a = (opts.rotation || 0) * Math.PI / 180, mx = opts.direction === 'cw' ? -1 : 1;
-      const ca = Math.cos(a), sa = Math.sin(a);
-      let x = 0, y = 0, minX = 0, maxX = 0, minY = 0, maxY = 0, k = 0;
+      const ca = Math.cos(a), sa = Math.sin(a), c = this.pole(p);
+      let x = 0, y = 0, k = 0;
       for (; k < MAX_TURNS * n; k++) {
         x += Math.cos(k * al) * (k + 1) * delta;
         y += Math.sin(k * al) * (k + 1) * delta;
-        const rx = x * mx * ca - y * sa, ry = x * mx * sa + y * ca;
-        minX = Math.min(minX, rx); maxX = Math.max(maxX, rx); minY = Math.min(minY, ry); maxY = Math.max(maxY, ry);
-        if (maxX - minX > 2 * half || maxY - minY > 2 * half) break;
+        const dx = (x - c[0]) * mx, dy = y - c[1];
+        if (Math.max(Math.abs(dx * ca - dy * sa), Math.abs(dx * sa + dy * ca)) > half) break;
       }
       return k / n;
+    },
+    // The corners of every full turn average to the same point, which makes a fixed centre.
+    pole(p) {
+      const n = p.sides, al = TAU / n, delta = p.spacing * 2 * Math.tan(Math.PI / n) / n;
+      let x = 0, y = 0, sx = 0, sy = 0;
+      for (let k = 0; k < n; k++) {
+        x += Math.cos(k * al) * (k + 1) * delta;
+        y += Math.sin(k * al) * (k + 1) * delta;
+        sx += x; sy += y;
+      }
+      return [sx / n, sy / n];
     },
   },
   {
@@ -505,22 +515,11 @@ function placeGeometry(raw, opts) {
       Math.max(Math.abs(minX), Math.abs(minY), Math.abs(maxX), Math.abs(maxY)) > MAX_COORDINATE_MM) {
     throw new GeometryLimitError('This spiral is too large to calculate. Reduce its size or number of turns.', 'tooLarge');
   }
-  // Furthest reach from the pole, so previews can stay centred on it as turns change.
+  // Furthest reach from the pole along either axis (pts already holds every curve's axis
+  // extremes), so square previews can stay centred on it as turns change.
   const centre = X(raw.pole || [0, 0]);
   let reach = 0;
-  const reachTo = q => { reach = Math.max(reach, Math.hypot(q[0] - centre[0], q[1] - centre[1])); };
-  pts.forEach(reachTo);
-  for (const s of segs) {
-    if (s.t !== 'A') continue;
-    const d = Math.hypot(s.c[0] - centre[0], s.c[1] - centre[1]);
-    if (d < 1e-12) continue;
-    const away = Math.atan2(s.c[1] - centre[1], s.c[0] - centre[0]);
-    const startAngle = Math.atan2(s.p0[1] - s.c[1], s.p0[0] - s.c[0]);
-    let delta = (away - startAngle) % TAU;
-    if (s.sweep > 0 && delta < 0) delta += TAU;
-    if (s.sweep < 0 && delta > 0) delta -= TAU;
-    if (Math.abs(delta) <= Math.abs(s.sweep)) reach = Math.max(reach, d + s.r);
-  }
+  for (const q of pts) reach = Math.max(reach, Math.abs(q[0] - centre[0]), Math.abs(q[1] - centre[1]));
   return { start, segs, bbox: { minX, minY, maxX, maxY, w: maxX - minX, h: maxY - minY }, centre, reach, counts, maxErr: raw.maxErr, exact: raw.exact };
 }
 

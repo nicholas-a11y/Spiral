@@ -118,6 +118,7 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 .preview svg { display: block; width: 100%; height: 100%; }
 .preview .gl { stroke: var(--grid); }
 .preview .glm { stroke: var(--grid-major); }
+.preview .wa { fill: none; stroke: var(--muted); stroke-width: 1.5; }
 .preview .sp { fill: none; stroke: var(--c); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .preview .sp { stroke: color-mix(in srgb, var(--c) 60%, white); } }
 :root[data-theme="dark"] .preview .sp { stroke: color-mix(in srgb, var(--c) 60%, white); }
@@ -206,8 +207,12 @@ const GLOBAL_PARAMS = [
   { k: 'maxSize', label: 'Maximum size', unit: 'mm', type: 'range', min: 10, max: 2000, step: 1, def: 400 },
 ];
 
+// Less common spirals start hidden to keep the first view focused; the chips bring them back.
+const HIDDEN_BY_DEFAULT = ['hyperbolic', 'lituus', 'clothoid'];
+const defaultVisible = () => SPIRALS.map(s => s.id).filter(id => !HIDDEN_BY_DEFAULT.includes(id));
+
 const state = {
-  visible: new Set(SPIRALS.map(s => s.id)),
+  visible: new Set(defaultVisible()),
   params: Object.fromEntries(SPIRALS.map(s => [s.id, defaultsFor(s)])),
   g: Object.fromEntries(GLOBAL_PARAMS.map(p => [p.k, p.def])),
 };
@@ -385,22 +390,30 @@ function niceStep(side) {
 const SVGNS = 'http://www.w3.org/2000/svg';
 function drawPreview(sp, g) {
   // Centre on the spiral's pole and size by its reach so the view stays put as turns change.
+  const [cx, cy] = g.centre;
   const half = (g.reach || 1) * 1.06, side = 2 * half;
-  const x0 = g.centre[0] - half, y0 = g.centre[1] - half;
+  const x0 = cx - half, y0 = cy - half;
   const parts = [];
   if (state.g.grid) {
-    const step = niceStep(side), major = step * 5;
+    // The grid covers only the work area, centred on the pole, and its edge is drawn heavier, so
+    // a spiral at the maximum size shows the whole area with a little space around it.
+    const W = state.g.maxSize / 2;
+    const ax0 = Math.max(x0, cx - W), ax1 = Math.min(x0 + side, cx + W);
+    const ay0 = Math.max(y0, cy - W), ay1 = Math.min(y0 + side, cy + W);
+    const step = niceStep(side);
     let minor = '', maj = '';
-    for (let x = Math.ceil(x0 / step) * step; x <= x0 + side; x += step) {
-      const line = `M${fmt(x)},${fmt(y0)}V${fmt(y0 + side)}`;
-      if (Math.abs(x / major - Math.round(x / major)) < 1e-6) maj += line; else minor += line;
-    }
-    for (let y = Math.ceil(y0 / step) * step; y <= y0 + side; y += step) {
-      const line = `M${fmt(x0)},${fmt(y)}H${fmt(x0 + side)}`;
-      if (Math.abs(y / major - Math.round(y / major)) < 1e-6) maj += line; else minor += line;
+    const lines = (lo, hi, c, draw) => {
+      for (let k = Math.ceil((lo - c) / step - 1e-9); k <= Math.floor((hi - c) / step + 1e-9); k++) {
+        if (k % 5) minor += draw(c + k * step); else maj += draw(c + k * step);
+      }
+    };
+    if (ax0 < ax1 && ay0 < ay1) {
+      lines(ax0, ax1, cx, x => `M${fmt(x)},${fmt(ay0)}V${fmt(ay1)}`);
+      lines(ay0, ay1, cy, y => `M${fmt(ax0)},${fmt(y)}H${fmt(ax1)}`);
     }
     parts.push(`<path class="gl" d="${minor}" vector-effect="non-scaling-stroke" stroke-width="1"/>`);
     parts.push(`<path class="glm" d="${maj}" vector-effect="non-scaling-stroke" stroke-width="1"/>`);
+    parts.push(`<rect class="wa" x="${fmt(cx - W)}" y="${fmt(cy - W)}" width="${fmt(2 * W)}" height="${fmt(2 * W)}" vector-effect="non-scaling-stroke"/>`);
     cards[sp.id].gridStep = step;
   } else cards[sp.id].gridStep = null;
   parts.push(`<path class="sp" d="${pathData(g)}" vector-effect="non-scaling-stroke"/>`);
@@ -606,7 +619,8 @@ function saveHash() {
   const data = {};
   if (Object.keys(p).length) data.p = p;
   if (Object.keys(g).length) data.g = g;
-  if (hidden.length) data.h = hidden;
+  const defaultHidden = SPIRALS.filter(s => HIDDEN_BY_DEFAULT.includes(s.id)).map(s => s.id);
+  if (hidden.join() !== defaultHidden.join()) data.h = hidden;
   const hash = Object.keys(data).length ? '#' + btoa(JSON.stringify(data)).replace(/=+$/, '') : '';
   try { history.replaceState(null, '', location.pathname + location.search + hash); } catch (e) { /* ignore */ }
 }
@@ -620,7 +634,7 @@ function loadHash() {
       if (src) for (const def of sp.params) if (def.k in src) state.params[sp.id][def.k] = clampVal(def, src[def.k]);
     }
     if (data.g) for (const def of GLOBAL_PARAMS) if (def.k in data.g) state.g[def.k] = clampVal(def, data.g[def.k]);
-    if (Array.isArray(data.h)) for (const id of data.h) state.visible.delete(id);
+    if (Array.isArray(data.h)) state.visible = new Set(SPIRALS.map(s => s.id).filter(id => !data.h.includes(id)));
   } catch (e) { /* an unreadable link just opens the defaults */ }
 }
 

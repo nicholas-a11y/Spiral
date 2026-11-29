@@ -7,8 +7,10 @@ const E = require('../site/spiral-engine.js');
 const byId = id => E.SPIRALS.find(sp => sp.id === id);
 const params = (id, changes = {}) => Object.assign(E.defaultsFor(byId(id)), changes);
 const geometry = (id, changes = {}, direction = 'ccw', rotation = 0, tol = 0.01) => {
-  const sp = byId(id);
-  return E.placeGeometry(sp.gen(params(id, changes), tol), { direction, rotation });
+  const sp = byId(id), p = params(id, changes);
+  const raw = sp.gen(p, tol);
+  raw.pole = sp.pole ? sp.pole(p) : null;
+  return E.placeGeometry(raw, { direction, rotation });
 };
 
 function points(g, count = 100) {
@@ -145,6 +147,7 @@ test('turn limits keep each spiral within the maximum size', () => {
       const g = geometry(id, { ...changes, turns: limit }, direction, rotation);
       assert.ok(g.bbox.w <= 300 + 1e-6 && g.bbox.h <= 300 + 1e-6, `${id}: ${g.bbox.w} x ${g.bbox.h}`);
       assert.ok(g.bbox.w > 240 || g.bbox.h > 240, `${id} should use most of the area: ${g.bbox.w} x ${g.bbox.h}`);
+      assert.ok(g.reach <= 150 + 1e-6, `${id} should stay inside the work area around its centre: ${g.reach}`);
     }
   }
   for (const id of ['fermat', 'hyperbolic', 'lituus', 'clothoid']) assert.equal(E.turnLimit(byId(id), params(id), 10), E.MAX_TURNS, id);

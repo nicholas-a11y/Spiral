@@ -127,15 +127,21 @@ const nextFrame = page => page.evaluate(() => new Promise(resolve => requestAnim
 test('site renders previews and restores changed settings from its URL', async t => {
   const { page, errors } = await openSite(t);
   assert.equal(await page.locator('.card').count(), 9);
-  assert.equal(await page.locator('.card .preview path.sp').count(), 9);
+  assert.equal(await page.locator('.card:not([hidden])').count(), 6);
+  assert.equal(await page.locator('.card .preview path.sp').count(), 6);
+  for (const name of ['Hyperbolic', 'Lituus', 'Euler / clothoid']) {
+    assert.ok(await page.getByRole('article', { name, includeHidden: true }).isHidden(), `${name} should start hidden`);
+  }
 
   const card = page.getByRole('article', { name: 'Archimedean' });
   const turns = card.getByRole('spinbutton', { name: 'Turns', exact: true });
   await turns.fill('2');
   await turns.press('Tab');
   await page.waitForFunction(() => location.hash.length > 1);
+  await page.getByRole('button', { name: 'Show all' }).click();
   await page.reload({ waitUntil: 'domcontentloaded' });
   assert.equal(await turns.inputValue(), '2.00');
+  assert.equal(await page.locator('.card .preview path.sp').count(), 9);
 
   await page.getByRole('button', { name: 'Hide all' }).click();
   assert.ok(await page.locator('#empty').isVisible());
@@ -225,6 +231,7 @@ test('individual and combined downloads are valid, sized SVGs', async t => {
   assert.match(singleSvg.paths[0].data, / A/);
 
   const allDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Show all' }).click();
   await page.getByRole('button', { name: 'Download all shown' }).click();
   const all = await allDownload;
   assert.equal(all.suggestedFilename(), 'spirals.svg');
@@ -274,5 +281,15 @@ test('turn limits follow the maximum size and previews stay centred on the spira
     });
     assert.ok(Math.hypot(box.x, box.y) < 1e-3, `turns ${value}: preview centre moved to ${box.x}, ${box.y}`);
   }
+
+  // At the limit the whole work area shows, with its edge, the spiral inside it, and a margin.
+  const view = await card.locator('.preview svg').evaluate(svg => {
+    const b = svg.viewBox.baseVal, area = svg.querySelector('rect.wa').getBBox(), path = svg.querySelector('path.sp').getBBox();
+    return { b: [b.x, b.y, b.width, b.height], area: [area.x, area.y, area.width, area.height], path: [path.x, path.y, path.width, path.height] };
+  });
+  assert.deepEqual(view.area, [-25, -25, 50, 50]);
+  assert.ok(view.b[0] < -25 && view.b[2] > 50 && view.b[2] < 56, `view ${view.b}`);
+  const e = 1e-3;
+  assert.ok(view.path[0] >= -25 - e && view.path[1] >= -25 - e && view.path[0] + view.path[2] <= 25 + e && view.path[1] + view.path[3] <= 25 + e, `path ${view.path}`);
   assert.deepEqual(errors, []);
 });
